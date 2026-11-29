@@ -1,0 +1,21 @@
+{
+  "name": "stremio-mix-de-catalogos",
+  "version": "2.0.0",
+  "description": "Addon central para Stremio e Nuvio: Especial da Epoca, catalogos TMDB, Sagas e Colecoes e Wrestling & UFC",
+  "main": "hub.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "update": "node tools/update.js",
+    "test": "node tools/test.js && node tools/test-hub.js",
+    "sync": "node tools/sync-modules.js",
+    "cf:dev": "wrangler dev",
+    "cf:deploy": "wrangler deploy"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.1"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "version": 2,
+  "builds": [{ "src": "api/index.js", "use": "@vercel/node", "config": { "includeFiles": ["data/**", "lib/**", "modules/**", "index.js"] } }],
+  "routes": [{ "src": "/(.*)", "dest": "/api/index.js" }]
+}

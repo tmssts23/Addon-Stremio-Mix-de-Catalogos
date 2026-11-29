@@ -1,0 +1,114 @@
+# Mix de Catálogos
+
+Addon central para **Stremio** e **Nuvio** que junta vários catálogos num só (`hub.js`):
+
+| Secção | O que tem | De onde vem o código |
+|---|---|---|
+| 🎄 Especial da Época | Catálogos sazonais que mudam sozinhos com a data e o país | `index.js`, `lib/`, `data/` |
+| 🔥 Popular, Tendências e mais | **Popular**, **Em Tendência**, **Mais Bem Avaliados**, **Por Ano** e **Por Língua** (filmes e séries) | `lib/tmdb-catalogs.js` |
+| 🎬 Sagas e Coleções | As 150 sagas, no Descobrir e (as que escolheres) no início | `modules/sagas` |
+| 🤼 Desporto de Luta | Eventos WWE, AEW, TNA e UFC, com fichas e streams | `modules/wrestling` |
+
+- **Popular, Em Tendência e Mais Bem Avaliados** têm categorias (Ação, Comédia, Terror, Novela…) no filtro do Descobrir. Sem categoria escolhida, mostram tudo e aparecem no início.
+- A página de configuração muda toda de língua na hora quando se escolhe outra (textos em `lib/hub-page-i18n.js`). Ao fundo tem um mosaico de posters populares com o símbolo do addon pelo meio.
+- `/configure` tem **Geral** em cima (língua, faixa etária e chave do TMDB, comuns a todas as secções) e um **separador por secção**: Épocas, Popular e mais, Sagas e Desporto de Luta. Cada secção liga e desliga no seu separador.
+- **Desporto de Luta:** o separador próprio do Wrestling (dentro do módulo chama-se "Fight") aparece com o nome na língua escolhida: Desporto de Luta, Combat Sports, Deportes de Combate, Sports de Combat, Sport da Combattimento ou Kampfsport. Sem configuração, segue a língua da app.
+- **Faixa etária** (sem restrição, até 6, 12 ou 16 anos): nas Épocas usa a classificação etária do país (ou dos EUA), guardada pelo `npm run update` quando corre com `TMDB_API_KEY`. Sem essa informação, estima pelos géneros. Em Popular e mais, nos filmes usa a classificação dos EUA e nas séries as categorias Infantil e Família. Não se aplica às Sagas nem ao Desporto de Luta.
+- Os nomes dos catálogos nunca dizem de onde vêm os dados. A única referência ao TMDB é a frase obrigatória no fundo da página de configuração.
+- **Sem chave do TMDB**, os catálogos Popular, Tendências e mais não aparecem, e o Wrestling mostra os eventos mas não as temporadas e os episódios.
+- Toda a configuração vai num só segmento do link (JSON em base64). **Se tiver a chave, não partilhes o link publicamente.**
+
+### Atualizar as Sagas e o Wrestling
+
+`modules/sagas` e `modules/wrestling` são cópias das pastas `Addon Stremio Sagas e Colecoes` e `Addon-Stremio-Wrestling-UFC-GitHub`. Quando mudares alguma coisa nesses addons, corre `npm run sync` aqui e reinicia o servidor. Os addons originais continuam a funcionar sozinhos.
+
+### Publicar
+
+**Cloudflare Workers (recomendado, grátis).** Está testado com o `wrangler dev`, que usa o mesmo motor do Cloudflare. Funcionam o manifest, os catálogos de todas as secções, as fichas do Desporto de Luta, o calendário e a página de configuração.
+
+- O worker ocupa cerca de 670 KB comprimido, dentro do limite do plano grátis (3 MB).
+- Depois do primeiro pedido, cada pedido gasta menos de 1 ms de processador. O limite do plano grátis é 10 ms.
+
+Passos:
+
+1. Corre `npm install`, uma vez.
+2. Corre `npx wrangler login`. Abre o browser para entrares na tua conta Cloudflare.
+3. Corre `npm run cf:deploy` para publicar. O endereço fica `https://mix-de-catalogos.<a-tua-conta>.workers.dev` (o nome muda-se em `wrangler.toml`).
+4. Opcional: `npx wrangler secret put TMDB_API_KEY` define uma chave do TMDB do servidor, para quem não puser a sua.
+
+Para testar localmente no motor do Cloudflare, corre `npm run cf:dev` (abre em `http://127.0.0.1:8787`). A entrada do Workers é `worker.mjs`.
+
+**Outras opções:** um host com Node ou Docker (`Dockerfile`, por exemplo no Fly.io), ou a Vercel (`vercel.json`).
+
+O workflow do GitHub (`.github/workflows/update-catalogs.yml`) refaz as listas todos os dias. Também publica no Cloudflare, se existirem os segredos `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`.
+
+---
+
+# Especial da Época (secção)
+
+Catálogos sazonais: Natal, Halloween, Páscoa, Dia dos Namorados, Carnaval… A época muda sozinha conforme a data e o país escolhido.
+
+## O que aparece
+
+- **Início:** a linha **"Especial da Época"** (filmes e séries) com os títulos da época ativa.
+- **Descobrir → Especial da Época:** a mesma lista, com filtro por género. Sem filtro, mostra todos os títulos.
+- **Descobrir → Épocas Sazonais:** qualquer época, em qualquer altura do ano (o filtro escolhe a época).
+- Sem nenhuma época ativa, a linha mostra **Em Destaque** (os mais populares do momento).
+
+## Configuração
+
+Em `/configure`:
+
+| Opção | Valores |
+|---|---|
+| País | 🌍 Mundo, 🇵🇹 Portugal, 🇧🇷 Brasil, 🇪🇸 Espanha, 🇫🇷 França, 🇮🇹 Itália, 🇩🇪 Alemanha, 🇬🇧 Reino Unido, 🇺🇸 EUA, 🇲🇽 México |
+| Língua | Português, English, Español, Français, Italiano, Deutsch (por defeito, a do país) |
+| Modo Família | Só animação e família, sem terror (com chave do TMDB, usa a classificação etária do país) |
+| Ordem | ⭐ Recomendada, 🔥 Popular agora, ⭐ Melhor avaliados, 🆕 Mais recentes, 🎞️ Clássicos primeiro |
+| Épocas | Desmarca as que não queres |
+
+A configuração vai no endereço: `/pais=pt|lingua=pt|familia=1|ordem=rec|sem=namorados/manifest.json`.
+
+## Testar no Nuvio (no PC e no telemóvel ou TV)
+
+1. No PC: `npm start`. O terminal mostra os endereços, por exemplo `http://192.168.1.50:7020/configure`.
+2. No telemóvel ou TV, **na mesma rede Wi-Fi**, abre esse endereço no browser, escolhe as opções e carrega em **Copiar link (Nuvio)**.
+3. No Nuvio: **Definições → Addons → Instalar addon**, cola o link e instala.
+4. Se o telemóvel não conseguir abrir o endereço, a Firewall do Windows está a bloquear a porta 7020. Aceita o aviso da firewall para o Node.js, ou abre a porta numa janela PowerShell como administrador:
+   `New-NetFirewallRule -DisplayName "Mix de Catalogos" -Direction Inbound -LocalPort 7020 -Protocol TCP -Action Allow`
+
+Para usar fora de casa, publica o addon num host com https (ver "Publicar").
+
+## Datas das épocas
+
+- **Fixas:** por exemplo, Natal de 15 nov a 25 dez, ou Halloween de 1 out a 2 nov.
+- **Móveis, calculadas todos os anos:** Páscoa e Carnaval (a partir do cálculo da Páscoa), Dia da Mãe e Dia do Pai de cada país, Thanksgiving, Advento, Oktoberfest e Sexta-feira 13.
+- Cada país tem as suas épocas e datas (`data/countries.js`). No Brasil, por exemplo, o Dia dos Namorados é a 12 de junho e o verão é em janeiro.
+- A época muda à meia-noite do país. As respostas guardam-se em cache até essa hora, no máximo.
+- Quando há várias épocas ao mesmo tempo, aparece primeiro a de maior prioridade. Por exemplo, Thanksgiving fica à frente do Natal e Sexta-feira 13 fica à frente de tudo.
+- Se a época ativa tiver menos de 10 filmes (ou séries), essa linha passa para a **época vizinha mais próxima** que os tenha: a que acabou há menos tempo ou a que começa mais cedo. Isto acontece em separado para filmes e para séries. Em "Épocas Sazonais" só aparecem as épocas com títulos desse tipo.
+
+## Listas de títulos
+
+`npm run update` refaz `data/pools.json`:
+
+- **Listas escritas à mão** em `data/seasons.js` (`"Título|ano"`, `"S:"` para séries, ou um ID `tt…`). Aparecem primeiro, pela ordem escrita. O ID IMDb de cada título encontra-se no Cinemeta e fica guardado em `data/resolved.json`. Se um título ficar errado, apaga a linha dele em `resolved.json` e escreve o ID `tt…` em `seasons.js`.
+- **Fontes automáticas** (`data/sources.js`): o **Wikidata** (filmes de Natal, de terror, comédias românticas, Óscares e Palma de Ouro, filmes sobre a escola, o pai, a mãe, a Páscoa, cinema de cada país…) e os **géneros do Cinemeta** (os filmes e séries mais populares de Terror, Romance, Família, Animação…). Até 400 filmes e 400 séries automáticos por época, com nota IMDb de pelo menos 5,5.
+- **Cinemeta:** géneros, nota, ano e popularidade de cada título.
+- **TMDB (opcional):** com a variável `TMDB_API_KEY`, junta os títulos traduzidos (pt-PT, pt-BR, es, fr, it, de…) e as classificações etárias de cada país.
+
+O workflow `.github/workflows/update-catalogs.yml` corre isto todos os dias, se o projeto estiver no GitHub.
+
+## Comandos
+
+- `npm start` liga o servidor na porta 7020.
+- `npm run update` atualiza as listas.
+- `npm test` corre os testes das datas e de todos os endpoints.
+
+## Publicar
+
+Não tem dependências. Funciona em:
+
+- Node, em qualquer host: `server.js`
+- Vercel: `vercel.json` e `api/index.js`
+- Cloudflare Workers: `wrangler.toml` e `worker.mjs`

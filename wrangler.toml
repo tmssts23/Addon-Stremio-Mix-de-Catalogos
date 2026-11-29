@@ -1,0 +1,19 @@
+# Cloudflare Workers — https://developers.cloudflare.com/workers/wrangler/configuration/
+# "name" define o endereço: https://<name>.<a-tua-conta>.workers.dev
+name = "mix-de-catalogos"
+main = "worker.mjs"
+compatibility_date = "2025-09-15"
+# Módulos do Node usados pelo addon e pelo módulo de wrestling (Buffer, crypto, process.env).
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Módulo de wrestling: sem a recolha completa do TMDB em execução (os dados vêm de modules/wrestling/data).
+ADDON_NO_REFRESH = "1"
+# Chave do TMDB do servidor (opcional; cada pessoa pode pôr a sua na configuração). É um segredo:
+#   npx wrangler secret put TMDB_API_KEY
+
+# O logótipo do módulo de wrestling fica embutido no código do worker.
+[[rules]]
+type = "Text"
+globs = ["**/*.svg", "**/*.html"]
+fallthrough = true
