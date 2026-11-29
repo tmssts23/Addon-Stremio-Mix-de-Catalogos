@@ -7,6 +7,7 @@
 // que o declarou, com a configuração própria desse módulo. As fichas e os streams são do Wrestling.
 const epocas = require('./index');
 const tmdbCatalogs = require('./lib/tmdb-catalogs');
+const tmdbMeta = require('./lib/tmdb-meta');
 const { LANGS } = require('./lib/i18n');
 const engine = require('./lib/engine');
 const { renderHubPage } = require('./lib/hub-page');
@@ -172,6 +173,24 @@ function build(rawConfig, config, origin) {
   const cacheKey = `${rawConfig || config.l}|${origin}`;
   if (BUILD_CACHE.has(cacheKey)) return BUILD_CACHE.get(cacheKey);
 
+  // Sem a chave do TMDB da pessoa, o addon não tem catálogos e a app pede para o configurar.
+  if (!config.k) {
+    const empty = {
+      id: 'pt.mix-de-catalogos',
+      version: VERSION,
+      name: ADDON_NAME,
+      description: DESCRIPTIONS[config.l] || DESCRIPTIONS.en,
+      logo: `${origin}/logo.svg`,
+      resources: ['catalog'],
+      types: ['movie', 'series'],
+      catalogs: [],
+      behaviorHints: { configurable: true, configurationRequired: true },
+    };
+    const result = { manifest: JSON.stringify(empty), owner: new Map(), defs: new Map() };
+    BUILD_CACHE.set(cacheKey, result);
+    return result;
+  }
+
   const owner = new Map();
   const defs = new Map();
   const homeCatalogs = [];
@@ -192,7 +211,7 @@ function build(rawConfig, config, origin) {
     const cfg = epocas.parseConfig(moduleConfig(config, 'epocas'));
     add('epocas', epocas.getManifest(cfg, config.l, origin).catalogs);
   }
-  if (on(config, 'tmdb') && tmdbKey(config)) add('tmdb', tmdbCatalogs.catalogs(config.t.c, config.l));
+  if (on(config, 'tmdb')) add('tmdb', tmdbCatalogs.catalogs(config.t.c, config.l));
   if (on(config, 'sagas')) {
     const raw = moduleConfig(config, 'sagas');
     const lang = config.l === 'pt' ? 'pt' : 'en';
@@ -206,12 +225,12 @@ function build(rawConfig, config, origin) {
     wrestlingManifest = { ...wrestlingManifest, types: wrestlingManifest.types.map(rename) };
   }
 
-  const resources = ['catalog'];
-  if (wrestlingManifest) {
-    const wtypes = wrestlingManifest.types;
-    resources.push({ name: 'meta', types: wtypes, idPrefixes: wrestlingManifest.idPrefixes });
-    resources.push({ name: 'stream', types: wtypes, idPrefixes: wrestlingManifest.idPrefixes });
-  }
+  // Fichas: de todos os filmes e séries "tt…" (TMDB e, se faltar, Cinemeta) e dos eventos de luta.
+  // Streams: só os do Desporto de Luta.
+  const metaTypes = [...new Set(['movie', 'series', ...(wrestlingManifest ? wrestlingManifest.types : [])])];
+  const metaPrefixes = [...new Set(['tt', ...(wrestlingManifest ? wrestlingManifest.idPrefixes : [])])];
+  const resources = ['catalog', { name: 'meta', types: metaTypes, idPrefixes: metaPrefixes }];
+  if (wrestlingManifest) resources.push({ name: 'stream', types: wrestlingManifest.types, idPrefixes: wrestlingManifest.idPrefixes });
   const manifest = {
     id: 'pt.mix-de-catalogos',
     version: VERSION,
@@ -219,8 +238,8 @@ function build(rawConfig, config, origin) {
     description: DESCRIPTIONS[config.l] || DESCRIPTIONS.en,
     logo: `${origin}/logo.svg`,
     resources,
-    types: types.length ? types : ['movie', 'series'],
-    ...(wrestlingManifest ? { idPrefixes: wrestlingManifest.idPrefixes } : {}),
+    types: [...new Set([...(types.length ? types : ['movie', 'series']), 'movie', 'series'])],
+    idPrefixes: metaPrefixes,
     catalogs: [...homeCatalogs, ...discoverCatalogs],
     behaviorHints: { configurable: true, configurationRequired: false },
   };
@@ -242,6 +261,77 @@ function originFromRequest(req) {
   const host = req.headers.host || 'localhost';
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' ? 'https' : 'http';
   return `${proto}://${host}`;
+}
+
+// Nomes (na língua escolhida) e posters do TMDB dos títulos das sagas, gerados pelo `npm run update`.
+let SAGAS_TMDB = {};
+try {
+  SAGAS_TMDB = require('./data/sagas-tmdb.json');
+} catch {
+  // Ainda não gerado: as sagas ficam com os nomes e posters do módulo.
+}
+const TMDB_IMG = 'https://image.tmdb.org/t/p/w342';
+
+// Pede a lista ao módulo das Sagas e troca o nome e o poster pelos do TMDB.
+async function sagasWithTmdb(req, res, url, language) {
+  const out = await new Promise((resolve) => {
+    let status = 200;
+    let headers = {};
+    const fake = { writeHead(s, h) { status = s; headers = h || {}; this.headersSent = true; }, end(body) { resolve({ status, headers, body }); } };
+    Promise.resolve(sagas.requestHandler({ method: req.method, url, headers: req.headers, socket: req.socket }, fake)).catch(() => resolve({ status: 404, headers: {}, body: '' }));
+  });
+  let body = out.body;
+  if (out.status === 200) {
+    try {
+      const data = JSON.parse(body);
+      data.metas = (data.metas || []).map((m) => {
+        const t = SAGAS_TMDB[m.id];
+        if (!t) return m;
+        return { ...m, name: (t.l && t.l[language]) || m.name, poster: t.pp ? `${TMDB_IMG}${t.pp}` : m.poster };
+      });
+      body = JSON.stringify(data);
+    } catch {
+      // Resposta inesperada: segue como veio.
+    }
+  }
+  res.writeHead(out.status, out.headers);
+  res.end(body);
+}
+
+// Pede a resposta a um módulo sem a enviar logo (para a poder ver ou mudar antes).
+function capture(mod, req, url) {
+  return new Promise((resolve) => {
+    let status = 200;
+    let headers = {};
+    const fake = { writeHead(s, h) { status = s; headers = h || {}; this.headersSent = true; }, end(body) { resolve({ status, headers, body: body == null ? '' : String(body) }); } };
+    Promise.resolve({ epocas, sagas, wrestling }[mod].requestHandler({ method: req.method, url, headers: req.headers, socket: req.socket }, fake)).catch(() =>
+      resolve({ status: 404, headers: {}, body: '' }),
+    );
+  });
+}
+
+// Ficha do Cinemeta, para os títulos que o TMDB não tenha (em inglês).
+const CINEMETA_CACHE = new Map();
+async function cinemetaMeta(type, id) {
+  const key = `${type}/${id}`;
+  if (CINEMETA_CACHE.has(key)) return CINEMETA_CACHE.get(key);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  let meta = null;
+  try {
+    const res = await fetch(`https://v3-cinemeta.strem.io/meta/${type}/${id}.json`, { signal: controller.signal });
+    if (res.ok) meta = ((await res.json()) || {}).meta || null;
+  } catch {
+    meta = null;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (meta && meta.name) {
+    if (CINEMETA_CACHE.size > 2000) CINEMETA_CACHE.clear();
+    CINEMETA_CACHE.set(key, meta);
+    return meta;
+  }
+  return null;
 }
 
 // Passa o pedido a um módulo, com outro endereço (e a resposta vai diretamente para a app).
@@ -325,11 +415,33 @@ async function requestHandler(req, res) {
     if (mod === 'wrestling' && isFightName(type)) segments[1] = encodeURIComponent(FIGHT_TYPE);
     const rest = segments.join('/') + (query ? `?${query}` : '');
     const cfg = moduleConfig(config, mod);
+    if (mod === 'sagas') return sagasWithTmdb(req, res, `${cfg ? `/${cfg}` : ''}/${rest}`, tmdbContext(config).language);
     return forward(mod, req, res, `${cfg ? `/${cfg}` : ''}/${rest}`);
   }
 
-  // Fichas e streams: só o Wrestling os tem.
-  if ((first === 'meta' || first === 'stream') && on(config, 'wrestling')) {
+  // Fichas: primeiro o Desporto de Luta (os seus eventos); depois o TMDB, na língua escolhida; por fim o
+  // Cinemeta, para os títulos que o TMDB não tenha.
+  if (first === 'meta' && segments.length === 3 && segments[2].endsWith('.json')) {
+    const type = decodeURIComponent(segments[1]);
+    const id = decodeURIComponent(segments[2].slice(0, -5));
+    if (on(config, 'wrestling')) {
+      if (isFightName(type)) segments[1] = encodeURIComponent(FIGHT_TYPE);
+      const wrestlingUrl = `/${moduleConfig(config, 'wrestling')}/${segments.join('/')}`;
+      if (!id.startsWith('tt')) return forward('wrestling', req, res, wrestlingUrl);
+      const fromWrestling = await capture('wrestling', req, wrestlingUrl);
+      if (fromWrestling.status === 200 && /"meta":\{/.test(fromWrestling.body || '')) {
+        res.writeHead(200, fromWrestling.headers);
+        return res.end(fromWrestling.body);
+      }
+    }
+    if (!/^tt\d+$/.test(id) || (type !== 'movie' && type !== 'series')) return notFound(res);
+    const meta = (await tmdbMeta.meta(type, id, tmdbContext(config).language, config.k)) || (await cinemetaMeta(type, id));
+    if (!meta) return sendJson(res, 404, { meta: null });
+    return send(res, 200, JSON.stringify({ meta, cacheMaxAge: 6 * 3600 }), 'application/json; charset=utf-8', 6 * 3600);
+  }
+
+  // Streams: só os do Desporto de Luta.
+  if (first === 'stream' && on(config, 'wrestling')) {
     if (segments[1] && isFightName(decodeURIComponent(segments[1]))) segments[1] = encodeURIComponent(FIGHT_TYPE);
     const rest = segments.join('/') + (query ? `?${query}` : '');
     return forward('wrestling', req, res, `/${moduleConfig(config, 'wrestling')}/${rest}`);

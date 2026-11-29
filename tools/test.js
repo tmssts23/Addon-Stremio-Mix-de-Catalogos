@@ -110,10 +110,17 @@ test('Filtro de género "Comédia" só mostra comédias (ou junta o resto se for
   const { metas } = json(`/${CFG}/catalog/movie/especial-epoca/genre=${encodeURIComponent('Comédia')}.json`);
   assert.ok(metas.length > 0 && metas[0].genres.includes('Comedy'));
 });
-test('Até 12 anos: sem terror', () => {
+test('Até 12 anos: classificação do país até 12 (ou, sem ela, sem terror)', () => {
+  const pools = require('../data/pools.json');
   const cfg = encodeURIComponent('pais=pt|lingua=pt|idade=12');
   const { metas } = json(`/${cfg}/catalog/movie/especial-epoca.json`);
-  assert.ok(metas.every((m) => !m.genres.includes('Horror')));
+  assert.ok(metas.length > 0);
+  for (const m of metas) {
+    const ages = pools.items[m.id].ag || {};
+    const age = ages.PT ?? ages.US;
+    if (age !== undefined) assert.ok(age <= 12, `${m.name}: ${age}`);
+    else assert.ok(!m.genres.includes('Horror'), `${m.name}: terror sem classificação`);
+  }
 });
 test('Épocas Sazonais: Halloween', () => {
   const label = encodeURIComponent('🎃 Halloween');

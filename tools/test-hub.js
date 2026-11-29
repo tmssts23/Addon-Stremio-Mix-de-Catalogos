@@ -35,7 +35,9 @@ async function json(url) {
   assert.strictEqual(r.status, 200, `${url} -> ${r.status} ${String(r.body).slice(0, 120)}`);
   return JSON.parse(r.body);
 }
-const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+// A chave do TMDB é obrigatória: os testes usam uma chave de teste (os catálogos do TMDB vêm vazios).
+const raw = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const enc = (obj) => raw({ k: 'chave-de-teste', ...obj });
 const catUrl = (cfg, c, extra) =>
   `/${cfg}/catalog/${encodeURIComponent(c.type)}/${encodeURIComponent(c.id)}${extra ? `/${extra}` : ''}.json`;
 
@@ -44,13 +46,14 @@ const catUrl = (cfg, c, extra) =>
   const ALL = enc({ l: 'pt', e: { p: 'pt' } });
   let manifest;
 
-  await test('manifest com todos os módulos (sem chave: sem catálogos TMDB)', async () => {
+  await test('manifest com todos os módulos', async () => {
     manifest = await json(`/${ALL}/manifest.json`);
     const ids = manifest.catalogs.map((c) => c.id);
     assert.ok(ids.includes('especial-epoca'));
     assert.ok(ids.some((id) => id.startsWith('saga_')));
     assert.ok(ids.some((id) => id.startsWith('fight_')));
-    assert.ok(!ids.some((id) => id.startsWith('tmdbcat-')));
+    assert.ok(ids.some((id) => id.startsWith('tmdbcat-')));
+    assert.strictEqual(manifest.behaviorHints.configurationRequired, false);
     assert.ok(manifest.resources.some((r) => r.name === 'meta'));
     assert.strictEqual(manifest.catalogs[0].id, 'especial-epoca');
   });
@@ -65,7 +68,9 @@ const catUrl = (cfg, c, extra) =>
   await test('só a Especial da Época ligada', async () => {
     const m = await json(`/${enc({ l: 'pt', m: ['epocas'], e: { p: 'pt' } })}/manifest.json`);
     assert.ok(m.catalogs.every((c) => ['especial-epoca', 'epocas'].includes(c.id)));
-    assert.deepStrictEqual(m.resources, ['catalog']);
+    // Catálogos e fichas de filmes e séries, sem streams (só o Desporto de Luta os tem).
+    assert.deepStrictEqual(m.resources.map((r) => (typeof r === 'string' ? r : r.name)), ['catalog', 'meta']);
+    assert.deepStrictEqual(m.resources[1].idPrefixes, ['tt']);
   });
 
   await test('catálogo da Especial da Época', async () => {
@@ -129,25 +134,72 @@ const catUrl = (cfg, c, extra) =>
     assert.ok(metas.length > 0);
   });
 
-  await test('sem configuração, a língua é a da app', async () => {
-    const r = await new Promise((resolve) => {
-      const res = { writeHead(s) { this.s = s; }, end(b) { resolve(JSON.parse(b)); } };
-      hub.requestHandler({ method: 'GET', url: '/manifest.json', headers: { host: 'x', 'accept-language': 'es-ES,es;q=0.9' }, socket: {} }, res);
+  await test('sem configuração, a página abre na língua da app', async () => {
+    const html = await new Promise((resolve) => {
+      const res = { writeHead(s) { this.s = s; }, end(b) { resolve(String(b)); } };
+      hub.requestHandler({ method: 'GET', url: '/configure', headers: { host: 'x', 'accept-language': 'es-ES,es;q=0.9' }, socket: {} }, res);
     });
-    assert.ok(r.types.includes('Deportes de Combate'));
+    assert.ok(html.includes('<html lang="es">'));
   });
 
-  await test('faixa etária: até 6 anos só deixa títulos infantis', async () => {
+  await test('faixa etária: até 6 anos só deixa títulos para essa idade', async () => {
+    const pools = require('../data/pools.json');
     const m = await json(`/${enc({ l: 'pt', a: 6, m: ['epocas'], e: { p: 'pt' } })}/manifest.json`);
     const c = m.catalogs.find((x) => x.id === 'especial-epoca' && x.type === 'movie');
     const { metas } = await json(`/${enc({ l: 'pt', a: 6, m: ['epocas'], e: { p: 'pt' } })}/catalog/movie/${c.id}.json`);
     assert.ok(metas.length > 0);
-    assert.ok(metas.every((x) => !x.genres.includes('Horror') && !x.genres.includes('Crime')));
+    for (const x of metas) {
+      const ages = pools.items[x.id].ag || {};
+      const age = ages.PT ?? ages.US;
+      // Com classificação: a do país (ou dos EUA). Sem ela: só família/animação, sem terror nem crime.
+      if (age !== undefined) assert.ok(age <= 6, `${x.name}: ${age}`);
+      else assert.ok(!x.genres.includes('Horror') && !x.genres.includes('Crime'), x.name);
+    }
   });
 
-  await test('sem configuração também funciona', async () => {
-    const m = await json('/manifest.json');
-    assert.ok(m.catalogs.length > 10);
+  await test('sem chave do TMDB: sem catálogos e a app pede para configurar', async () => {
+    for (const url of ['/manifest.json', `/${raw({ l: 'pt', e: { p: 'pt' } })}/manifest.json`]) {
+      const m = await json(url);
+      assert.strictEqual(m.catalogs.length, 0, url);
+      assert.strictEqual(m.behaviorHints.configurationRequired, true, url);
+    }
+    assert.strictEqual((await get(`/${raw({ l: 'pt' })}/catalog/movie/especial-epoca.json`)).status, 404);
+  });
+
+  await test('fichas: o manifest dá fichas de filmes e séries "tt…"', async () => {
+    for (const m of [['epocas'], ['wrestling']]) {
+      const man = await json(`/${enc({ l: 'pt', m })}/manifest.json`);
+      const meta = man.resources.find((r) => r.name === 'meta');
+      assert.ok(meta && meta.idPrefixes.includes('tt') && meta.types.includes('movie') && meta.types.includes('series'), m.join());
+    }
+  });
+
+  await test('fichas: sem TMDB (chave de teste) usa o Cinemeta; eventos de luta continuam do Wrestling', async () => {
+    const cfg = enc({ l: 'pt' });
+    const movie = await json(`/${cfg}/meta/movie/tt0099785.json`);
+    assert.strictEqual(movie.meta.name, 'Home Alone');
+    const series = await json(`/${cfg}/meta/series/tt0903747.json`);
+    assert.ok(series.meta.videos.length > 50 && series.meta.videos.some((v) => v.id === 'tt0903747:1:1'));
+    const fight = await json(`/${cfg}/meta/movie/tt0417248.json`);
+    assert.ok(/WWE/.test(fight.meta.name));
+    assert.strictEqual((await get(`/${cfg}/meta/movie/tt0000000999999.json`)).status, 404);
+  });
+
+  if (process.env.TMDB_TEST_KEY) {
+    await test('fichas do TMDB na língua escolhida (com TMDB_TEST_KEY)', async () => {
+      const cfg = enc({ l: 'pt', k: process.env.TMDB_TEST_KEY, e: { p: 'pt' } });
+      assert.strictEqual((await json(`/${cfg}/meta/movie/tt0099785.json`)).meta.name, 'Sozinho em Casa');
+      const s = (await json(`/${cfg}/meta/series/tt0096697.json`)).meta;
+      assert.strictEqual(s.name, 'Os Simpsons');
+      assert.ok(s.videos.length > 700);
+    });
+  }
+
+  await test('Sagas com nomes e posters do TMDB', async () => {
+    const cfg = enc({ l: 'pt' });
+    const { metas } = await json(`/${cfg}/catalog/${encodeURIComponent('Sagas e Coleções')}/saga_harry-potter.json`);
+    assert.strictEqual(metas[0].name, 'Harry Potter e a Pedra Filosofal');
+    assert.ok(metas[0].poster.startsWith('https://image.tmdb.org/'));
   });
 
   await test('"Todos os géneros": catálogos de filtro obrigatório não vêm vazios', async () => {

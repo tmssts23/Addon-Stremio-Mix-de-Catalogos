@@ -227,7 +227,7 @@ async function tmdbDetails(type, imdbId) {
     const age = certs[country] !== undefined ? certAge(country, certs[country]) : undefined;
     if (age !== undefined) ages[country] = age;
   }
-  return { names, ages, tmdbPop: d.popularity };
+  return { names, ages, tmdbPop: d.popularity, poster: d.poster_path || '' };
 }
 
 async function main() {
@@ -311,6 +311,8 @@ async function main() {
         if (Object.keys(extra.names).length) item.l = extra.names;
         if (Object.keys(extra.ages).length) item.ag = extra.ages;
         if (!item.p && extra.tmdbPop) item.p = Math.round(extra.tmdbPop * 10) / 10;
+        // Poster do TMDB: alguns títulos não têm poster no serviço de imagens do Cinemeta.
+        if (extra.poster) item.pp = extra.poster;
       }
     }
     items[id] = item;
@@ -349,6 +351,46 @@ async function main() {
   fs.writeFileSync(POOLS_FILE, `${JSON.stringify(out)}\n`);
   fs.writeFileSync(RESOLVED_FILE, `${JSON.stringify(Object.fromEntries(Object.entries(resolved).sort()), null, 1)}\n`);
   console.log(`\nGravado em ${path.relative(process.cwd(), POOLS_FILE)}`);
+  if (TMDB_KEY) await enrichSagas();
+}
+
+// Sagas e Coleções (modules/sagas): o nome em cada língua e o poster do TMDB de cada título, em
+// data/sagas-tmdb.json. O hub.js usa-os quando mostra as sagas. Precisa de TMDB_API_KEY.
+const SAGAS_TMDB_FILE = path.join(DATA, 'sagas-tmdb.json');
+async function enrichSagas() {
+  let sagas;
+  let views;
+  try {
+    sagas = require('../modules/sagas/lib/sagas');
+    views = require('../modules/sagas/lib/views');
+  } catch {
+    console.warn('[Sagas] modules/sagas não existe: corre "npm run sync" primeiro.');
+    return;
+  }
+  const list = new Map();
+  for (const saga of sagas) {
+    for (const key of ['all', 'default', 'upcoming']) {
+      for (const it of views.viewItems(saga, key)) if (/^tt\d+$/.test(it.id)) list.set(it.id, it.type);
+    }
+  }
+  const old = readJson(SAGAS_TMDB_FILE, {});
+  const out = {};
+  const ids = [...list.keys()];
+  console.log(`\n[Sagas] ${ids.length} títulos no TMDB…`);
+  await pool(ids, 10, async (id) => {
+    const extra = await tmdbDetails(list.get(id), id);
+    if (extra) {
+      const item = {};
+      if (Object.keys(extra.names).length) item.l = extra.names;
+      if (extra.poster) item.pp = extra.poster;
+      if (Object.keys(item).length) out[id] = item;
+    } else if (old[id]) {
+      out[id] = old[id]; // o TMDB não respondeu agora: fica o que já havia
+    }
+  });
+  const sorted = Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+  fs.writeFileSync(SAGAS_TMDB_FILE, `${JSON.stringify(sorted)}\n`);
+  console.log(`[Sagas] ${Object.keys(sorted).length} títulos com dados do TMDB. Gravado em ${path.relative(process.cwd(), SAGAS_TMDB_FILE)}`);
 }
 
 main().catch((err) => {

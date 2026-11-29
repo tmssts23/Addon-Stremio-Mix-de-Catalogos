@@ -117,7 +117,8 @@ function toMeta(id, it, config) {
     id,
     type: it.t,
     name: (region && it.l && it.l[region]) || it.n,
-    poster: POSTER_URL.replace('{id}', id),
+    // Poster do TMDB quando o há (alguns títulos não têm poster no serviço de imagens do Cinemeta).
+    poster: it.pp ? `https://image.tmdb.org/t/p/w342${it.pp}` : POSTER_URL.replace('{id}', id),
     posterShape: 'poster',
     releaseInfo: it.y ? String(it.y) : undefined,
     genres: it.g,

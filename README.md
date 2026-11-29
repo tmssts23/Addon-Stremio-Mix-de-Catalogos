@@ -16,7 +16,9 @@ Addon central para **Stremio** e **Nuvio** que junta vários catálogos num só 
 - **Ecrã inicial (Sagas e Desporto de Luta):** na configuração escolhes que sagas e que catálogos de luta aparecem também como filas no início. Esses ficam com o filtro opcional, e o Nuvio junta "Todos os géneros". Os outros ficam só no Descobrir, com o filtro obrigatório e "Todos" em primeiro lugar (nos "Por ano", o ano atual). O Nuvio só mostra "Todos os géneros" quando o filtro é opcional, e só põe no início os catálogos com filtro opcional, por isso as duas coisas andam juntas.
 - **Faixa etária** (sem restrição, até 6, 12 ou 16 anos): nas Épocas usa a classificação etária do país (ou dos EUA), guardada pelo `npm run update` quando corre com `TMDB_API_KEY`. Sem essa informação, estima pelos géneros. Em Popular e mais, nos filmes usa a classificação dos EUA e nas séries as categorias Infantil e Família. Não se aplica às Sagas nem ao Desporto de Luta.
 - Os nomes dos catálogos nunca dizem de onde vêm os dados. A única referência ao TMDB é a frase obrigatória no fundo da página de configuração.
-- **Sem chave do TMDB**, os catálogos Popular, Tendências e mais não aparecem, e o Wrestling mostra os eventos mas não as temporadas e os episódios.
+- **A chave do TMDB é obrigatória.** Na configuração, o link, "Instalar" e "Copiar" só ficam ativos depois de a chave ser validada (valida-se sozinha ao escrever). Sem chave no link, o manifest não tem catálogos e a app pede para configurar. Com ela, tudo o que o addon mostra vem do TMDB: catálogos Popular e mais, nomes na língua escolhida e posters (Épocas e Sagas, guardados pelo `npm run update`), e temporadas e episódios do Desporto de Luta.
+- **Fichas** (`lib/tmdb-meta.js`): o Mix dá a ficha de qualquer filme ou série (IDs `tt…`), por esta ordem: os eventos de luta, do módulo de Wrestling; os restantes, do **TMDB** na língua escolhida (título, resumo, géneros, elenco, trailer, imagens e, nas séries, temporadas e episódios `tt…:temporada:episódio`); e, se o TMDB não tiver o título, do **Cinemeta**. Assim funciona mesmo sem o Cinemeta instalado na app. As fichas ficam em memória durante 6 horas.
+- **Limite do Cloudflare grátis** (50 pedidos externos por pedido): nas listas de Popular e mais, cada pedido usa no máximo 45 pedidos ao TMDB. As páginas ficam em cache, por isso a app vai carregando as seguintes sem passar o limite. No servidor Node não há este limite.
 - Toda a configuração vai num só segmento do link (JSON em base64). **Se tiver a chave, não partilhes o link publicamente.**
 
 ### Atualizar as Sagas e o Wrestling
@@ -35,7 +37,7 @@ Passos:
 1. Corre `npm install`, uma vez.
 2. Corre `npx wrangler login`. Abre o browser para entrares na tua conta Cloudflare.
 3. Corre `npm run cf:deploy` para publicar. O endereço fica `https://mix-de-catalogos.<a-tua-conta>.workers.dev` (o nome muda-se em `wrangler.toml`).
-4. Opcional: `npx wrangler secret put TMDB_API_KEY` define uma chave do TMDB do servidor, para quem não puser a sua.
+4. Cada pessoa usa a sua própria chave do TMDB, que vai no link do addon. O servidor não precisa de chave.
 
 Para testar localmente no motor do Cloudflare, corre `npm run cf:dev` (abre em `http://127.0.0.1:8787`). A entrada do Workers é `worker.mjs`.
 
@@ -96,7 +98,7 @@ Para usar fora de casa, publica o addon num host com https (ver "Publicar").
 - **Listas escritas à mão** em `data/seasons.js` (`"Título|ano"`, `"S:"` para séries, ou um ID `tt…`). Aparecem primeiro, pela ordem escrita. O ID IMDb de cada título encontra-se no Cinemeta e fica guardado em `data/resolved.json`. Se um título ficar errado, apaga a linha dele em `resolved.json` e escreve o ID `tt…` em `seasons.js`.
 - **Fontes automáticas** (`data/sources.js`): o **Wikidata** (filmes de Natal, de terror, comédias românticas, Óscares e Palma de Ouro, filmes sobre a escola, o pai, a mãe, a Páscoa, cinema de cada país…) e os **géneros do Cinemeta** (os filmes e séries mais populares de Terror, Romance, Família, Animação…). Até 400 filmes e 400 séries automáticos por época, com nota IMDb de pelo menos 5,5.
 - **Cinemeta:** géneros, nota, ano e popularidade de cada título.
-- **TMDB (opcional):** com a variável `TMDB_API_KEY`, junta os títulos traduzidos (pt-PT, pt-BR, es, fr, it, de…) e as classificações etárias de cada país.
+- **TMDB:** com a variável `TMDB_API_KEY` (no GitHub, o segredo `TMDB_API_KEY`), junta os títulos traduzidos (pt-PT, pt-BR, es, fr, it, de…), as classificações etárias de cada país e os posters do TMDB. Também gera `data/sagas-tmdb.json` com os nomes e posters do TMDB dos títulos das Sagas. Sem a variável, as listas ficam sem estes dados.
 
 O workflow `.github/workflows/update-catalogs.yml` corre isto todos os dias, se o projeto estiver no GitHub.
 
