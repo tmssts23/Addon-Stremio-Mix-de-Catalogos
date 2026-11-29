@@ -150,6 +150,57 @@ const catUrl = (cfg, c, extra) =>
     assert.ok(m.catalogs.length > 10);
   });
 
+  await test('"Todos os géneros": catálogos de filtro obrigatório não vêm vazios', async () => {
+    const cfg = enc({ l: 'pt', e: { p: 'pt' } });
+    const count = async (type, id, extra) =>
+      (await json(`/${cfg}/catalog/${encodeURIComponent(type)}/${id}${extra ? `/${extra}` : ''}.json`)).metas.length;
+    assert.strictEqual(await count('movie', 'epocas'), 100, 'Épocas Sazonais (filmes)');
+    assert.ok((await count('series', 'epocas')) > 10, 'Épocas Sazonais (séries)');
+    assert.ok((await count('movie', 'epocas', 'skip=100')) > 0, 'Épocas Sazonais, 2.ª página');
+    assert.strictEqual(await count('Animações – Sagas e Coleções', 'saga_anim-dc'), 16, 'DC animação: a saga inteira');
+    assert.strictEqual(await count('Sagas e Coleções', 'saga_marvel'), 100, 'Marvel: 1.ª página');
+    assert.ok((await count('Sagas e Coleções', 'saga_marvel', 'skip=100')) > 0, 'Marvel: 2.ª página');
+  });
+
+  await test('Top 10 do Desporto de Luta não se repete nas páginas seguintes', async () => {
+    const cfg = enc({ l: 'pt' });
+    const page = async (skip) =>
+      (await json(`/${cfg}/catalog/${encodeURIComponent('Desporto de Luta')}/fight_top_wwe/genre=Todos${skip ? `&skip=${skip}` : ''}.json`)).metas.length;
+    assert.strictEqual(await page(0), 10);
+    assert.strictEqual(await page(10), 0);
+  });
+
+  await test('"Todos" em primeiro lugar no filtro das Sagas e do Desporto de Luta', async () => {
+    for (const l of ['pt', 'en']) {
+      const m = await json(`/${enc({ l })}/manifest.json`);
+      const late = m.catalogs.filter((c) => {
+        const g = (c.extra || []).find((e) => e.name === 'genre');
+        return g && g.options.some((o) => /^(Todos|All)$/.test(o)) && !/^(Todos|All)$/.test(g.options[0]);
+      });
+      assert.deepStrictEqual(late.map((c) => c.name), [], l);
+    }
+  });
+
+  await test('Desporto de Luta: só os marcados vão para o ecrã inicial (nos dois modos)', async () => {
+    for (const layout of ['fight', 'classic']) {
+      const none = await json(`/${enc({ l: 'pt', m: ['wrestling'], w: { l: layout } })}/manifest.json`);
+      assert.deepStrictEqual(none.catalogs.filter((c) => !c.extra.some((e) => e.isRequired)).map((c) => c.id), [], `${layout}: nenhum no início`);
+      const cfg = enc({ l: 'pt', m: ['wrestling'], w: { l: layout, h: ['wwe', 'wweano'] } });
+      const some = await json(`/${cfg}/manifest.json`);
+      const home = some.catalogs.filter((c) => !c.extra.some((e) => e.isRequired));
+      assert.strictEqual(home.length, 2, `${layout}: 2 no início`);
+      for (const c of home) {
+        const { metas } = await json(`/${cfg}/catalog/${encodeURIComponent(c.type)}/${c.id}.json`);
+        assert.ok(metas.length > 0, `${layout}: ${c.name} sem género`);
+      }
+      const notHome = some.catalogs.find((c) => c.id.endsWith('wwe_recent'));
+      const g = notHome.extra.find((e) => e.name === 'genre');
+      assert.ok(g.isRequired && g.options[0] === 'Todos', `${layout}: fora do início com "Todos" em primeiro`);
+      const { metas } = await json(`/${cfg}/catalog/${encodeURIComponent(notHome.type)}/${notHome.id}/genre=Todos.json`);
+      assert.ok(Array.isArray(metas), `${layout}: "Todos" responde`);
+    }
+  });
+
   console.log(failed ? `\n${failed} teste(s) falharam.` : '\nTudo ok.');
   process.exit(failed ? 1 : 0);
 })();

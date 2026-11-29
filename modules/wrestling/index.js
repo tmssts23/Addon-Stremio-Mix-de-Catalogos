@@ -454,6 +454,8 @@ const TOP_SIZE = 10;
 
 // Top 10 de eventos de uma promocao (UFC: so numerados), so no Explorar.
 async function topCatalog(def, extra, originBase, client) {
+  // A lista tem sempre os mesmos 10: as paginas seguintes vem vazias (senao a app repetia-os sem fim).
+  if (Number(extra.skip) > 0) return [];
   const events =
     def.promo === 'ufc'
       ? (await store.ufcEvents(client)).filter((event) => NUMBERED_UFC.test(event.name))

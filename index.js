@@ -125,6 +125,12 @@ function toMeta(id, it, config) {
   };
 }
 
+const allSeasonsInOrder = (config, type) =>
+  engine
+    .upcoming(config)
+    .map((o) => o.id)
+    .filter((id) => engine.hasContent(id, type, config));
+
 function catalogMetas(catalogId, type, extra, config) {
   if (type !== 'movie' && type !== 'series') return null;
   const skip = Math.max(0, parseInt(extra.skip, 10) || 0);
@@ -135,8 +141,9 @@ function catalogMetas(catalogId, type, extra, config) {
     genre = genreFromLabel(type, extra.genre);
   } else if (catalogId === ALL_ID) {
     const seasonId = seasonFromLabel(config, extra.genre);
-    if (!seasonId) return [];
-    seasonIds = [seasonId];
+    // Sem época escolhida ("Todos os géneros" no Nuvio): todas as épocas, primeiro as ativas e depois
+    // as seguintes pela ordem do calendário.
+    seasonIds = seasonId ? [seasonId] : allSeasonsInOrder(config, type);
   } else {
     return null;
   }

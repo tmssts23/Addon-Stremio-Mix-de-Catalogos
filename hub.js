@@ -15,6 +15,7 @@ const { LOGO_SVG } = require('./lib/pages');
 const sagas = require('./modules/sagas');
 const wrestling = require('./modules/wrestling');
 const wrestlingCatalogs = require('./modules/wrestling/lib/catalogs');
+const sagaViews = require('./modules/sagas/lib/views');
 
 const VERSION = '2.1.0';
 const ADDON_NAME = 'Mix de Catálogos';
@@ -47,7 +48,8 @@ const CORS = {
 //   a  idade máxima (0 = sem restrição, 6, 12, 16)
 //   m  módulos ligados                       e  { p país, o ordem, s épocas desligadas }
 //   t  { c catálogos TMDB }                  s  { h sagas no ecrã inicial }
-//   w  { c catálogos de wrestling, l "fight" (separador próprio) | "classic" (Filmes e Séries) }
+//   w  { c catálogos de wrestling, l "fight" (separador próprio) | "classic" (Filmes e Séries),
+//        h catálogos de wrestling também no ecrã inicial }
 function defaultConfig() {
   return {
     l: 'pt',
@@ -57,7 +59,7 @@ function defaultConfig() {
     e: { p: 'mundo', o: 'rec', s: [] },
     t: { c: [...tmdbCatalogs.KINDS] },
     s: { h: [] },
-    w: { c: wrestlingCatalogs.defaultTokens(), l: 'fight' },
+    w: { c: wrestlingCatalogs.defaultTokens(), l: 'fight', h: [] },
   };
 }
 
@@ -128,6 +130,40 @@ function tmdbContext(config) {
   return { key: tmdbKey(config), language, region, age: config.a };
 }
 
+// Põe a opção "Todos" (se existir) em primeiro lugar no filtro de um catálogo: assim fica escolhida
+// por defeito no Descobrir. Usado nas Sagas, onde vinha depois dos universos.
+function allFirst(catalog, allLabel) {
+  const move = (list) => (Array.isArray(list) && list.includes(allLabel) ? [allLabel, ...list.filter((o) => o !== allLabel)] : list);
+  return {
+    ...catalog,
+    ...(catalog.genres ? { genres: move(catalog.genres) } : {}),
+    extra: (catalog.extra || []).map((e) => (e.name === 'genre' ? { ...e, options: move(e.options) } : e)),
+  };
+}
+
+// Desporto de Luta: a mesma regra das Sagas. Os catálogos marcados para o ecrã inicial ficam com o
+// filtro opcional (aparecem no início, e o Nuvio junta "Todos os géneros"). Os outros ficam só no
+// Descobrir, com o filtro obrigatório e "Todos" em primeiro lugar (nos "Por ano", o ano atual).
+function homeRule(catalog, home) {
+  const def = wrestlingCatalogs.byId(catalog.id);
+  const onHome = Boolean(def && home.has(def.token));
+  const extras = (catalog.extra || []).filter((e) => e.name !== 'genre');
+  const genre = (catalog.extra || []).find((e) => e.name === 'genre');
+  let options = genre ? genre.options || [] : [];
+  if (!onHome && def && def.kind !== 'years' && !options.includes(wrestlingCatalogs.ALL_GENRE)) options = [wrestlingCatalogs.ALL_GENRE, ...options];
+  const out = { ...catalog };
+  delete out.extraRequired;
+  if (options.length) {
+    out.extra = [{ name: 'genre', isRequired: !onHome, options }, ...extras];
+    out.genres = options;
+    out.extraSupported = [...new Set(['genre', ...(catalog.extraSupported || extras.map((e) => e.name))])];
+    if (!onHome) out.extraRequired = ['genre'];
+  } else {
+    out.extra = extras;
+  }
+  return out;
+}
+
 // ---- Manifest ----
 // Guarda-se em memória: o manifest e o mapa "catálogo -> módulo" só mudam com a configuração.
 const BUILD_CACHE = new Map();
@@ -137,6 +173,7 @@ function build(rawConfig, config, origin) {
   if (BUILD_CACHE.has(cacheKey)) return BUILD_CACHE.get(cacheKey);
 
   const owner = new Map();
+  const defs = new Map();
   const homeCatalogs = [];
   const discoverCatalogs = [];
   const types = [];
@@ -144,6 +181,7 @@ function build(rawConfig, config, origin) {
   const add = (mod, catalogs) => {
     for (const c of catalogs) {
       owner.set(`${c.type}|${c.id}`, mod);
+      defs.set(`${c.type}|${c.id}`, c);
       if (!types.includes(c.type)) types.push(c.type);
       const required = (c.extra || []).some((e) => e.isRequired);
       (required ? discoverCatalogs : homeCatalogs).push(c);
@@ -157,12 +195,14 @@ function build(rawConfig, config, origin) {
   if (on(config, 'tmdb') && tmdbKey(config)) add('tmdb', tmdbCatalogs.catalogs(config.t.c, config.l));
   if (on(config, 'sagas')) {
     const raw = moduleConfig(config, 'sagas');
-    add('sagas', sagas.getManifest(sagas.parseConfig(raw), config.l === 'pt' ? 'pt' : 'en', origin).catalogs);
+    const lang = config.l === 'pt' ? 'pt' : 'en';
+    add('sagas', sagas.getManifest(sagas.parseConfig(raw), lang, origin).catalogs.map((c) => allFirst(c, sagaViews.viewLabel('all', lang))));
   }
   if (on(config, 'wrestling')) {
     wrestlingManifest = wrestling.getManifest(origin, wrestlingCatalogs.parseConfig(moduleConfig(config, 'wrestling')));
     const rename = (type) => (type === FIGHT_TYPE ? fightName(config.l) : type);
-    add('wrestling', wrestlingManifest.catalogs.map((c) => ({ ...c, type: rename(c.type) })));
+    const home = new Set(Array.isArray(config.w.h) ? config.w.h : []);
+    add('wrestling', wrestlingManifest.catalogs.map((c) => homeRule({ ...c, type: rename(c.type) }, home)));
     wrestlingManifest = { ...wrestlingManifest, types: wrestlingManifest.types.map(rename) };
   }
 
@@ -184,7 +224,7 @@ function build(rawConfig, config, origin) {
     catalogs: [...homeCatalogs, ...discoverCatalogs],
     behaviorHints: { configurable: true, configurationRequired: false },
   };
-  const result = { manifest: JSON.stringify(manifest), owner };
+  const result = { manifest: JSON.stringify(manifest), owner, defs };
   if (BUILD_CACHE.size > 200) BUILD_CACHE.clear();
   BUILD_CACHE.set(cacheKey, result);
   return result;
@@ -263,10 +303,21 @@ async function requestHandler(req, res) {
   if (first === 'catalog' && (segments.length === 3 || segments.length === 4)) {
     const type = decodeURIComponent(segments[1]);
     const id = decodeURIComponent(segments[2].replace(/\.json$/, ''));
-    const mod = build(rawConfig, config, origin).owner.get(`${isFightName(type) ? fightName(config.l) : type}|${id}`);
+    const built = build(rawConfig, config, origin);
+    const key = `${isFightName(type) ? fightName(config.l) : type}|${id}`;
+    const mod = built.owner.get(key);
     if (!mod) return notFound(res);
+    const extra = segments.length === 4 ? parseExtra(segments[3].replace(/\.json$/, '')) : {};
+    // Sagas sem vista (filas do início): a 1.ª opção do filtro, que é "Todos" quando a saga o tem.
+    if (mod === 'sagas' && !extra.genre) {
+      const genre = (built.defs.get(key).extra || []).find((e) => e.name === 'genre');
+      if (genre && genre.options && genre.options.length) {
+        extra.genre = genre.options[0];
+        segments[2] = segments[2].replace(/\.json$/, '');
+        segments[3] = `${new URLSearchParams(extra).toString().replace(/\+/g, '%20')}.json`;
+      }
+    }
     if (mod === 'tmdb') {
-      const extra = segments.length === 4 ? parseExtra(segments[3].replace(/\.json$/, '')) : {};
       const metas = await tmdbCatalogs.catalogMetas(id, type, extra, tmdbContext(config));
       return send(res, 200, JSON.stringify({ metas, cacheMaxAge: 3 * 3600 }), 'application/json; charset=utf-8', 3 * 3600);
     }
