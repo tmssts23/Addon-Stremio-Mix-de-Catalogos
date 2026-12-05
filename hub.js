@@ -21,7 +21,8 @@ const fightVisual = require('./lib/fight-visual');
 const wrestlingCatalogs = require('./modules/wrestling/lib/catalogs');
 const sagaViews = require('./modules/sagas/lib/views');
 
-const VERSION = '2.1.0';
+// Sobe sozinha sempre que o código muda (tools/version.js, antes de start/test/deploy).
+const VERSION = require('./version.json').version;
 const ADDON_NAME = 'Mix de Catálogos';
 const MODULES = ['epocas', 'tmdb', 'sagas', 'wrestling'];
 const AGES = [0, 6, 12, 16];
@@ -58,7 +59,7 @@ const CORS = {
 //   t  { c catálogos TMDB ligados, k catálogos TMDB que já existiam quando o link foi gerado }
 //   s  { h sagas no ecrã inicial }
 //   w  { c catálogos de wrestling, l "fight" (separador próprio) | "classic" (Filmes e Séries),
-//        h catálogos de wrestling também no ecrã inicial }
+//        h catálogos de wrestling também no ecrã inicial, d 0 = sem a fila de Destaques }
 //   r  ordem das filas do ecrã inicial: chaves de rowKey() ("epocas", "tmdb:top10", "sagas", "wrestling")
 function defaultConfig() {
   return {
@@ -193,6 +194,56 @@ function homeRule(catalog, home) {
   return out;
 }
 
+// ---- Destaques do Desporto de Luta ----
+// Uma fila no ecrã inicial com os 7 mais recentes de todas as promoções ligadas (episódios da semana,
+// eventos e UFC), juntos por data. Liga-se e desliga-se na página (w.d = 0 desliga).
+const HIGHLIGHTS_KEY = 'luta:destaques';
+const HIGHLIGHTS_ID = 'fight-destaques';
+const HIGHLIGHTS_SIZE = 7;
+const HIGHLIGHTS_NAMES = { pt: 'Destaques', en: 'Highlights', es: 'Destacados', fr: 'À la une', it: 'In evidenza', de: 'Highlights' };
+const highlightsName = (lang) => `${fightName(lang)} · ${HIGHLIGHTS_NAMES[lang] || HIGHLIGHTS_NAMES.en}`;
+const highlightsOn = (config) => on(config, 'wrestling') && Number(config.w.d) !== 0;
+const promoOf = (def) => def.promo || (String(def.id).startsWith('ufc') ? 'ufc' : null);
+// Catálogos "últimos dias" de onde vêm os destaques: os das promoções que a pessoa tem ligadas.
+function highlightSources(config) {
+  const promos = new Set(wrestlingCatalogs.CATALOGS.filter((c) => config.w.c.includes(c.token)).map(promoOf).filter(Boolean));
+  return wrestlingCatalogs.CATALOGS.filter((c) => (c.kind === 'recent' || c.kind === 'ufcrecent') && promos.has(promoOf(c))).map((c) => c.id);
+}
+const HIGHLIGHTS_CACHE = new Map();
+async function highlightMetas(req, config) {
+  const cfg = moduleConfig(config, 'wrestling');
+  const today = engine.localToday({ country: config.e.p || 'mundo' }).toISOString().slice(0, 10);
+  const cacheKey = `${cfg}|${config.l}|${today}`;
+  const hit = HIGHLIGHTS_CACHE.get(cacheKey);
+  if (hit && hit.expires > Date.now()) return hit.value;
+  const lists = await Promise.all(
+    highlightSources(config).map(async (id) => {
+      const out = await capture('wrestling', req, `/${cfg}/catalog/${encodeURIComponent(FIGHT_TYPE)}/fight_${id}.json`);
+      try {
+        const metas = (JSON.parse(out.body).metas || []).filter((m) => m && m.id);
+        const shown = fightVisual.decorateCatalog(metas, { catalogId: id, language: config.l, today });
+        return metas.map((m, i) => {
+          const d = String(m.releaseInfo || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+          return { m: shown[i], date: d ? `${d[3]}-${d[2]}-${d[1]}` : '' };
+        });
+      } catch {
+        return [];
+      }
+    }),
+  );
+  const seen = new Set();
+  const value = lists
+    .flat()
+    .filter((x) => x.date && x.date <= today)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .filter((x) => !seen.has(x.m.id) && seen.add(x.m.id))
+    .slice(0, HIGHLIGHTS_SIZE)
+    .map((x) => x.m);
+  if (HIGHLIGHTS_CACHE.size > 500) HIGHLIGHTS_CACHE.clear();
+  HIGHLIGHTS_CACHE.set(cacheKey, { value, expires: Date.now() + 30 * 60 * 1000 });
+  return value;
+}
+
 // ---- Ordem das filas do ecrã inicial ----
 // Cada fila tem uma chave: "epocas" (Especial da Época), "tmdb:<catálogo>" (Top 10, Popular…), "sagas"
 // (as sagas marcadas para o início) e "wrestling" (os catálogos de luta marcados). Os filmes e as séries
@@ -201,9 +252,11 @@ const ROW_KEYS = [
   'epocas',
   ...tmdbCatalogs.KINDS.filter((k) => !tmdbCatalogs.DISCOVER_ONLY.includes(k)).map((k) => `tmdb:${k}`),
   'sagas',
+  HIGHLIGHTS_KEY,
   'wrestling',
 ];
 function rowKey(mod, catalogId) {
+  if (mod === 'highlights') return HIGHLIGHTS_KEY;
   if (mod === 'tmdb') return `tmdb:${String(catalogId).slice(tmdbCatalogs.ID_PREFIX.length)}`;
   return mod;
 }
@@ -276,6 +329,7 @@ function build(rawConfig, config, origin) {
     const home = new Set(Array.isArray(config.w.h) ? config.w.h : []);
     add('wrestling', wrestlingManifest.catalogs.map((c) => homeRule({ ...c, type: rename(c.type) }, home)));
     wrestlingManifest = { ...wrestlingManifest, types: wrestlingManifest.types.map(rename) };
+    if (highlightsOn(config)) add('highlights', [{ id: HIGHLIGHTS_ID, type: config.w.l === 'classic' ? 'movie' : fightName(config.l), name: highlightsName(config.l), extra: [] }]);
   }
 
   // Fichas: de todos os filmes e séries "tt…" (TMDB e, se faltar, Cinemeta) e dos eventos de luta.
@@ -464,6 +518,11 @@ async function requestHandler(req, res) {
     const mod = built.owner.get(key);
     if (!mod) return notFound(res);
     const extra = segments.length === 4 ? parseExtra(segments[3].replace(/\.json$/, '')) : {};
+    if (mod === 'highlights') {
+      // Sempre os mesmos 7: as páginas seguintes vêm vazias.
+      const metas = Number(extra.skip) > 0 ? [] : await highlightMetas(req, config);
+      return send(res, 200, JSON.stringify({ metas, cacheMaxAge: 1800 }), 'application/json; charset=utf-8', 1800);
+    }
     // Sagas sem vista (filas do início): a 1.ª opção do filtro, que é "Todos" quando a saga o tem.
     if (mod === 'sagas' && !extra.genre) {
       const genre = (built.defs.get(key).extra || []).find((e) => e.name === 'genre');
@@ -558,4 +617,4 @@ async function requestHandler(req, res) {
   return notFound(res);
 }
 
-module.exports = { requestHandler, decodeConfig, moduleConfig, defaultConfig, build, MODULES, FIGHT_NAMES, ROW_KEYS };
+module.exports = { requestHandler, decodeConfig, moduleConfig, defaultConfig, build, MODULES, FIGHT_NAMES, ROW_KEYS, HIGHLIGHTS_KEY };

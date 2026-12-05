@@ -58,6 +58,29 @@ const catUrl = (cfg, c, extra) =>
     assert.strictEqual(manifest.catalogs[0].id, 'especial-epoca');
   });
 
+  await test('versão do manifest = version.json (sobe sozinha quando o código muda)', async () => {
+    assert.strictEqual(manifest.version, require('../version.json').version);
+    const { bump } = require('./version');
+    assert.strictEqual(bump('2.2.0', 'patch'), '2.2.1');
+    assert.strictEqual(bump('2.2.9', 'minor'), '2.3.0');
+  });
+
+  await test('fila de Destaques do Desporto de Luta (ligada por defeito, 7 no máximo)', async () => {
+    const row = manifest.catalogs.find((c) => c.id === 'fight-destaques');
+    assert.ok(row, 'sem a fila de Destaques');
+    assert.strictEqual(row.name, 'Desporto de Luta · Destaques');
+    assert.ok(!(row.extra || []).some((e) => e.isRequired));
+    const off = await json(`/${enc({ l: 'pt', e: { p: 'pt' }, w: { d: 0 } })}/manifest.json`);
+    assert.ok(!off.catalogs.some((c) => c.id === 'fight-destaques'));
+    const { metas } = await json(catUrl(ALL, row));
+    assert.ok(Array.isArray(metas) && metas.length <= 7);
+    const page2 = await json(catUrl(ALL, row, 'skip=7'));
+    assert.strictEqual(page2.metas.length, 0);
+    // A ordem escolhida também vale para esta fila.
+    const first = await json(`/${enc({ l: 'pt', e: { p: 'pt' }, r: ['luta:destaques'] })}/manifest.json`);
+    assert.strictEqual(first.catalogs[0].id, 'fight-destaques');
+  });
+
   await test('Desporto de Luta: posters leves, dia no nome e Hoje', async () => {
     const fv = require('../lib/fight-visual');
     const metas = [
@@ -292,10 +315,11 @@ const catUrl = (cfg, c, extra) =>
   await test('Desporto de Luta: só os marcados vão para o ecrã inicial (nos dois modos)', async () => {
     for (const layout of ['fight', 'classic']) {
       const none = await json(`/${enc({ l: 'pt', m: ['wrestling'], w: { l: layout } })}/manifest.json`);
-      assert.deepStrictEqual(none.catalogs.filter((c) => !c.extra.some((e) => e.isRequired)).map((c) => c.id), [], `${layout}: nenhum no início`);
+      // Só a fila de Destaques (que se liga à parte).
+      assert.deepStrictEqual(none.catalogs.filter((c) => !c.extra.some((e) => e.isRequired)).map((c) => c.id), ['fight-destaques'], `${layout}: nenhum no início`);
       const cfg = enc({ l: 'pt', m: ['wrestling'], w: { l: layout, h: ['wwe', 'wweano'] } });
       const some = await json(`/${cfg}/manifest.json`);
-      const home = some.catalogs.filter((c) => !c.extra.some((e) => e.isRequired));
+      const home = some.catalogs.filter((c) => !c.extra.some((e) => e.isRequired) && c.id !== 'fight-destaques');
       assert.strictEqual(home.length, 2, `${layout}: 2 no início`);
       for (const c of home) {
         const { metas } = await json(`/${cfg}/catalog/${encodeURIComponent(c.type)}/${c.id}.json`);
