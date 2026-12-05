@@ -38,6 +38,8 @@ async function json(url) {
 // A chave do TMDB é obrigatória: os testes usam uma chave de teste (os catálogos do TMDB vêm vazios).
 const raw = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const enc = (obj) => raw({ k: 'chave-de-teste', ...obj });
+// Filas do ecrã inicial (catálogos sem filtro obrigatório), pela ordem do manifest.
+const homeRows = (m) => m.catalogs.filter((c) => !(c.extra || []).some((e) => e.isRequired));
 const catUrl = (cfg, c, extra) =>
   `/${cfg}/catalog/${encodeURIComponent(c.type)}/${encodeURIComponent(c.id)}${extra ? `/${extra}` : ''}.json`;
 
@@ -55,7 +57,21 @@ const catUrl = (cfg, c, extra) =>
     assert.ok(ids.some((id) => id.startsWith('tmdbcat-')));
     assert.strictEqual(manifest.behaviorHints.configurationRequired, false);
     assert.ok(manifest.resources.some((r) => r.name === 'meta'));
-    assert.strictEqual(manifest.catalogs[0].id, 'especial-epoca');
+    assert.strictEqual(homeRows(manifest)[0].id, 'especial-epoca');
+    // No Descobrir, o Catálogo Completo é o primeiro dos filmes e das séries.
+    for (const type of ['movie', 'series']) assert.strictEqual(manifest.catalogs.find((c) => c.type === type).id, 'tmdbcat-completo', type);
+  });
+
+  await test('Catálogo Completo nos filmes e nas séries, só no Descobrir, com "Todos" em primeiro', async () => {
+    const full = manifest.catalogs.filter((c) => c.id === 'tmdbcat-completo');
+    assert.deepStrictEqual(full.map((c) => c.type).sort(), ['movie', 'series']);
+    for (const c of full) {
+      const g = c.extra.find((e) => e.name === 'genre');
+      assert.ok(g.isRequired && g.options[0] === 'Todos' && g.options.includes('Animação'), c.type);
+    }
+    // Links antigos (sem o Catálogo Completo na lista dos que existiam) passam a tê-lo.
+    const old = await json(`/${enc({ l: 'pt', t: { c: ['popular'], k: ['popular', 'top'] } })}/manifest.json`);
+    assert.ok(old.catalogs.some((c) => c.id === 'tmdbcat-completo'));
   });
 
   await test('versão do manifest = version.json (sobe sozinha quando o código muda)', async () => {
@@ -78,7 +94,7 @@ const catUrl = (cfg, c, extra) =>
     assert.strictEqual(page2.metas.length, 0);
     // A ordem escolhida também vale para esta fila.
     const first = await json(`/${enc({ l: 'pt', e: { p: 'pt' }, r: ['luta:destaques'] })}/manifest.json`);
-    assert.strictEqual(first.catalogs[0].id, 'fight-destaques');
+    assert.strictEqual(homeRows(first)[0].id, 'fight-destaques');
   });
 
   await test('Desporto de Luta: posters leves, dia no nome e Hoje', async () => {
@@ -113,7 +129,7 @@ const catUrl = (cfg, c, extra) =>
     // Um catálogo de luta marcado para o início, para ter fila no ecrã inicial.
     const token = require('../modules/wrestling/lib/catalogs').defaultTokens()[0];
     const m = await json(`/${enc({ l: 'pt', e: { p: 'pt' }, w: { h: [token] }, r: ['tmdb:top10', 'wrestling', 'epocas'] })}/manifest.json`);
-    const ids = m.catalogs.map((c) => c.id);
+    const ids = homeRows(m).map((c) => c.id);
     // O Top 10 tem duas filas (filmes e séries); logo a seguir vem o Desporto de Luta.
     const afterTop = ids.findIndex((id) => !id.startsWith('tmdbcat-top10'));
     assert.ok(afterTop > 0 && ids.slice(0, afterTop).every((id) => id.startsWith('tmdbcat-top10')), ids.join());
@@ -121,7 +137,7 @@ const catUrl = (cfg, c, extra) =>
     assert.ok(ids.indexOf('especial-epoca') < ids.findIndex((id) => id.startsWith('tmdbcat-novidades')));
     // Uma chave desconhecida é ignorada sem estragar nada.
     const bad = await json(`/${enc({ l: 'pt', e: { p: 'pt' }, r: ['xpto'] })}/manifest.json`);
-    assert.strictEqual(bad.catalogs[0].id, 'especial-epoca');
+    assert.strictEqual(homeRows(bad)[0].id, 'especial-epoca');
   });
 
   await test('nenhum nome de catálogo diz de onde vêm os dados', async () => {

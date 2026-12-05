@@ -197,6 +197,8 @@ function homeRule(catalog, home) {
 // ---- Destaques do Desporto de Luta ----
 // Uma fila no ecrã inicial com os 7 mais recentes de todas as promoções ligadas (episódios da semana,
 // eventos e UFC), juntos por data. Liga-se e desliga-se na página (w.d = 0 desliga).
+// Catálogo Completo (toda a base do TMDB): o primeiro do Descobrir.
+const FULL_CATALOG_ID = `${tmdbCatalogs.ID_PREFIX}completo`;
 const HIGHLIGHTS_KEY = 'luta:destaques';
 const HIGHLIGHTS_ID = 'fight-destaques';
 const HIGHLIGHTS_SIZE = 7;
@@ -347,7 +349,13 @@ function build(rawConfig, config, origin) {
     resources,
     types: [...new Set([...(types.length ? types : ['movie', 'series']), 'movie', 'series'])],
     idPrefixes: metaPrefixes,
-    catalogs: [...orderRows(homeCatalogs, config.r), ...discoverCatalogs],
+    // O Catálogo Completo vai à frente: é o primeiro no Descobrir dos filmes e das séries. Não mexe no
+    // ecrã inicial, porque tem filtro obrigatório (não é fila do início).
+    catalogs: [
+      ...discoverCatalogs.filter((c) => c.id === FULL_CATALOG_ID),
+      ...orderRows(homeCatalogs, config.r),
+      ...discoverCatalogs.filter((c) => c.id !== FULL_CATALOG_ID),
+    ],
     behaviorHints: { configurable: true, configurationRequired: false },
   };
   const result = { manifest: JSON.stringify(manifest), owner, defs };
