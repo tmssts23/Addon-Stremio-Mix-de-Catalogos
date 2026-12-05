@@ -74,6 +74,13 @@ const catUrl = (cfg, c, extra) =>
     assert.ok(old.catalogs.some((c) => c.id === 'tmdbcat-completo'));
   });
 
+  await test('pesquisa de filmes e séries (só no Pesquisar, nunca no início)', async () => {
+    const search = manifest.catalogs.filter((c) => c.id === 'tmdbcat-pesquisa');
+    assert.deepStrictEqual(search.map((c) => c.type).sort(), ['movie', 'series']);
+    for (const c of search) assert.deepStrictEqual(c.extraRequired, ['search']);
+    assert.ok(!homeRows(manifest).some((c) => c.id === 'tmdbcat-pesquisa'));
+  });
+
   await test('versão do manifest = version.json (sobe sozinha quando o código muda)', async () => {
     assert.strictEqual(manifest.version, require('../version.json').version);
     const { bump } = require('./version');
@@ -287,7 +294,8 @@ const catUrl = (cfg, c, extra) =>
     assert.ok(!ids.includes('tmdbcat-tendencias'), 'os antigos desmarcados continuam desligados');
     const kinds = require('../lib/tmdb-catalogs').KINDS;
     const fresh = await json(`/${enc({ l: 'pt', t: { c: ['top10'], k: kinds } })}/manifest.json`);
-    assert.deepStrictEqual([...new Set(fresh.catalogs.filter((c) => c.id.startsWith('tmdbcat-')).map((c) => c.id))], ['tmdbcat-top10']);
+    // A pesquisa está sempre ligada (não é um catálogo que se escolhe).
+    assert.deepStrictEqual([...new Set(fresh.catalogs.filter((c) => c.id.startsWith('tmdbcat-') && c.id !== 'tmdbcat-pesquisa').map((c) => c.id))], ['tmdbcat-top10']);
   });
 
   await test('Sagas com nomes e posters do TMDB', async () => {

@@ -1,6 +1,6 @@
 {
   "name": "stremio-mix-de-catalogos",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "description": "Addon central para Stremio e Nuvio: Especial da Epoca, catalogos TMDB, Sagas e Colecoes e Wrestling & UFC",
   "main": "hub.js",
   "scripts": {

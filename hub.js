@@ -319,7 +319,7 @@ function build(rawConfig, config, origin) {
     const cfg = epocas.parseConfig(moduleConfig(config, 'epocas'));
     add('epocas', epocas.getManifest(cfg, config.l, origin).catalogs);
   }
-  if (on(config, 'tmdb')) add('tmdb', tmdbCatalogs.catalogs(config.t.c, config.l));
+  if (on(config, 'tmdb')) add('tmdb', [...tmdbCatalogs.catalogs(config.t.c, config.l), ...tmdbCatalogs.searchCatalogs(config.l)]);
   if (on(config, 'sagas')) {
     const raw = moduleConfig(config, 'sagas');
     const lang = config.l === 'pt' ? 'pt' : 'en';
@@ -554,7 +554,7 @@ async function requestHandler(req, res) {
     const def = built.defs.get(key);
     const genreExtra = def && (def.extra || []).find((e) => e.name === 'genre');
     const skip = Math.max(0, parseInt(extra.skip, 10) || 0);
-    if (mod === 'wrestling' && !extra.genre && (!genreExtra || !genreExtra.isRequired) && (skip === 0 || skip === ROTATION_SIZE)) {
+    if (mod === 'wrestling' && !extra.genre && !extra.search && (!genreExtra || !genreExtra.isRequired) && (skip === 0 || skip === ROTATION_SIZE)) {
       const firstPage = await capture('wrestling', req, `/${cfg}/catalog/${segments[1]}/${segments[2].replace(/\.json$/, '')}.json`);
       let metas = [];
       try {
