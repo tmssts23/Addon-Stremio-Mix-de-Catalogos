@@ -187,6 +187,8 @@ const CERT_AGES = {
   IT: { VM14: 14, VM18: 18 },
   ES: { A: 0 },
 };
+// Línguas dos posters guardados por título (as 6 línguas do addon).
+const POSTER_LANGS = ['pt', 'en', 'es', 'fr', 'it', 'de'];
 const CERT_COUNTRIES = ['PT', 'BR', 'ES', 'FR', 'IT', 'DE', 'GB', 'US', 'MX'];
 function certAge(country, cert) {
   const text = String(cert).trim().toUpperCase();
@@ -197,6 +199,34 @@ function certAge(country, cert) {
 }
 const REGIONS = [...new Set(Object.values(COUNTRIES).map((c) => c.region).filter(Boolean))];
 
+// Filmes e séries do TMDB com alguma das palavras-chave (até 5 páginas de cada tipo, os mais populares),
+// já com o ID IMDb.
+async function tmdbKeywordTitles(keywords) {
+  const auth = TMDB_KEY.length > 40 ? { Authorization: `Bearer ${TMDB_KEY}` } : {};
+  const key = auth.Authorization ? '' : `api_key=${TMDB_KEY}&`;
+  const out = [];
+  for (const [media, type] of [['movie', 'movie'], ['tv', 'series']]) {
+    const tmdbIds = [];
+    for (let page = 1; page <= 5; page++) {
+      const data = await getJson(
+        `${TMDB}/discover/${media}?${key}with_keywords=${keywords.join('|')}&sort_by=popularity.desc&vote_count.gte=${media === 'tv' ? 3 : 10}&include_adult=false&page=${page}`,
+        auth,
+      );
+      if (!data) break;
+      tmdbIds.push(...(data.results || []).map((r) => r.id));
+      if (page >= (data.total_pages || 1)) break;
+    }
+    const imdb = await pool(tmdbIds, 10, async (id) => {
+      const ext = await getJson(`${TMDB}/${media}/${id}/external_ids?${key}`.replace(/[?&]$/, ''), auth);
+      return ext && ext.imdb_id;
+    });
+    imdb.forEach((id) => {
+      if (id && /^tt\d+$/.test(id)) out.push({ id, type });
+    });
+  }
+  return out;
+}
+
 async function tmdbDetails(type, imdbId) {
   const auth = TMDB_KEY.length > 40 ? { Authorization: `Bearer ${TMDB_KEY}` } : {};
   const key = auth.Authorization ? '' : `api_key=${TMDB_KEY}&`;
@@ -204,9 +234,15 @@ async function tmdbDetails(type, imdbId) {
   const hit = found && (type === 'movie' ? found.movie_results : found.tv_results)[0];
   if (!hit) return null;
   const kind = type === 'movie' ? 'movie' : 'tv';
-  const extra = type === 'movie' ? 'translations,release_dates' : 'translations,content_ratings';
-  const d = await getJson(`${TMDB}/${kind}/${hit.id}?${key}append_to_response=${extra}`, auth);
+  const extra = type === 'movie' ? 'translations,release_dates,images' : 'translations,content_ratings,images';
+  const d = await getJson(`${TMDB}/${kind}/${hit.id}?${key}append_to_response=${extra}&include_image_language=${POSTER_LANGS.join(',')}`, auth);
   if (!d) return null;
+  // Poster em cada língua (o mais votado), quando é diferente do poster principal.
+  const posters = {};
+  for (const lang of POSTER_LANGS) {
+    const best = ((d.images && d.images.posters) || []).filter((p) => p.iso_639_1 === lang).sort((a, b) => b.vote_average - a.vote_average || b.vote_count - a.vote_count)[0];
+    if (best && best.file_path !== d.poster_path) posters[lang] = best.file_path;
+  }
   const names = {};
   for (const tr of (d.translations && d.translations.translations) || []) {
     const code = `${tr.iso_639_1}-${tr.iso_3166_1}`;
@@ -227,7 +263,7 @@ async function tmdbDetails(type, imdbId) {
     const age = certs[country] !== undefined ? certAge(country, certs[country]) : undefined;
     if (age !== undefined) ages[country] = age;
   }
-  return { names, ages, tmdbPop: d.popularity, poster: d.poster_path || '' };
+  return { names, ages, tmdbPop: d.popularity, poster: d.poster_path || '', posters };
 }
 
 async function main() {
@@ -239,7 +275,7 @@ async function main() {
   // 1. Listas escritas à mão
   for (const season of SEASONS) {
     const titles = await pool(season.titles || [], 6, (entry) => resolveTitle(entry, resolved));
-    seasonSources[season.id] = { core: [], auto: [] };
+    seasonSources[season.id] = { core: [], kw: [], auto: [] };
     titles.forEach((t, i) => {
       if (!t.id) return missing.push(`${season.id}: ${season.titles[i]}`);
       seasonSources[season.id].core.push(t.id);
@@ -247,8 +283,11 @@ async function main() {
     });
   }
 
-  // 2. Wikidata
+  // 2. Wikidata. Se uma consulta falhar (o Wikidata às vezes demora demasiado ou limita os pedidos), a
+  // época mantém os títulos automáticos que já tinha, para as listas não encolherem.
+  const previous = readJson(POOLS_FILE, { items: {}, pools: {} });
   for (const season of SEASONS) {
+    let failed = false;
     for (const link of (SOURCES[season.id] || {}).wikidata || []) {
       try {
         const rows = await sparql(wikidataQuery(link));
@@ -259,9 +298,20 @@ async function main() {
         }
         console.log(`[Wikidata] ${season.id} ${link}: ${rows.length}`);
       } catch (err) {
+        failed = true;
         console.warn(`[Wikidata] ${season.id} ${link}: ${err.message}`);
       }
       await sleep(1500);
+    }
+    if (failed) {
+      const old = (previous.pools[season.id] || {}).auto || [];
+      for (const id of old) {
+        const it = previous.items[id];
+        if (!it) continue;
+        seasonSources[season.id].auto.push(id);
+        if (!wanted.has(id)) wanted.set(id, { type: it.t, curated: false });
+      }
+      console.warn(`[Wikidata] ${season.id}: falhou uma consulta, mantêm-se os ${old.length} títulos automáticos anteriores`);
     }
   }
 
@@ -275,6 +325,20 @@ async function main() {
         }
       }
       console.log(`[Cinemeta] ${season.id} ${genre}`);
+    }
+  }
+
+  // 2c. Palavras-chave do TMDB (com TMDB_API_KEY): as fontes mais certeiras de cada época.
+  if (TMDB_KEY) {
+    for (const season of SEASONS) {
+      const keywords = (SOURCES[season.id] || {}).tmdb || [];
+      if (!keywords.length) continue;
+      const found = await tmdbKeywordTitles(keywords);
+      for (const { id, type } of found) {
+        seasonSources[season.id].kw.push(id);
+        if (!wanted.has(id)) wanted.set(id, { type, curated: false });
+      }
+      console.log(`[TMDB] ${season.id} palavras-chave ${keywords.join(',')}: ${found.length}`);
     }
   }
 
@@ -313,6 +377,8 @@ async function main() {
         if (!item.p && extra.tmdbPop) item.p = Math.round(extra.tmdbPop * 10) / 10;
         // Poster do TMDB: alguns títulos não têm poster no serviço de imagens do Cinemeta.
         if (extra.poster) item.pp = extra.poster;
+        // Poster em cada língua (quando é diferente do principal).
+        if (Object.keys(extra.posters).length) item.pl = extra.posters;
       }
     }
     items[id] = item;
@@ -322,7 +388,11 @@ async function main() {
   const pools = {};
   for (const season of SEASONS) {
     const src = seasonSources[season.id];
-    const core = [...new Set(src.core)].filter((id) => items[id]);
+    // Primeiro os escritos à mão (pela sua ordem), depois os das palavras-chave do TMDB (por popularidade).
+    const curated = [...new Set(src.core)].filter((id) => items[id]);
+    const kwAll = [...new Set(src.kw)].filter((id) => items[id] && !curated.includes(id)).sort((a, b) => items[b].p - items[a].p);
+    const kw = ['movie', 'series'].flatMap((type) => kwAll.filter((id) => items[id].t === type).slice(0, POOL_LIMIT));
+    const core = [...curated, ...kw];
     const coreSet = new Set(core);
     const autoAll = [...new Set(src.auto)].filter((id) => items[id] && !coreSet.has(id)).sort((a, b) => items[b].p - items[a].p);
     const auto = ['movie', 'series'].flatMap((type) => autoAll.filter((id) => items[id].t === type).slice(0, POOL_LIMIT));
@@ -383,6 +453,7 @@ async function enrichSagas() {
       const item = {};
       if (Object.keys(extra.names).length) item.l = extra.names;
       if (extra.poster) item.pp = extra.poster;
+      if (Object.keys(extra.posters).length) item.pl = extra.posters;
       if (Object.keys(item).length) out[id] = item;
     } else if (old[id]) {
       out[id] = old[id]; // o TMDB não respondeu agora: fica o que já havia

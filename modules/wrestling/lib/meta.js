@@ -437,6 +437,11 @@ function movieMeta(movie, promoKey) {
 
 // ------------------------------- cartoes de catalogo -------------------------------
 
+// Fundo para as filas: 1280 px chega (o original do TMDB pode ter varios MB).
+function rowBackground(url) {
+  return String(url).replace('/t/p/original/', '/t/p/w1280/');
+}
+
 function preview(item, promoKey, extra = {}) {
   const key = promoKey || item.promoKey;
   const episode = extra.episode || null;
@@ -461,6 +466,7 @@ function preview(item, promoKey, extra = {}) {
       type: 'movie',
       name: item.name,
       ...(item.poster ? { poster: item.poster } : {}),
+      ...(item.background ? { background: rowBackground(item.background) } : {}),
       posterShape: 'poster',
       description: movieDescription(item, key),
       releaseInfo: item.date ? ptDate(item.date) : undefined,
@@ -470,6 +476,7 @@ function preview(item, promoKey, extra = {}) {
   }
 
   // programa (tv), com destaque opcional para o episodio mais recente
+  const poster = (episode && episode.seasonPoster) || item.poster || (episode && episode.image) || null;
   const descricao = episode
     ? joinLines([
         `Episódio mais recente: T${episode.season} E${episode.number}${episode.name ? ` — ${episode.name}` : ''}`,
@@ -483,7 +490,10 @@ function preview(item, promoKey, extra = {}) {
     id: tvId(item.id),
     type: 'series',
     name: item.name,
-    ...((episode && episode.image) || item.poster ? { poster: (episode && episode.image) || item.poster } : {}),
+    // Capa vertical oficial (da temporada ou do programa): o cartaz do episodio e horizontal
+    // e ficava cortado no formato de poster. Esse cartaz passa a ser o fundo.
+    ...(poster ? { poster } : {}),
+    ...(episode && episode.image ? { background: episode.image } : item.background ? { background: rowBackground(item.background) } : {}),
     posterShape: 'poster',
     description: descricao,
     releaseInfo: episode && episode.airdate ? ptDate(episode.airdate) : tvReleaseInfo(item),

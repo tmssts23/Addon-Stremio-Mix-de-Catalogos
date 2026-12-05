@@ -97,10 +97,31 @@ test('manifest só com catálogos', () => {
   assert.ok(m.catalogs[2].extra[0].options.length > 5);
   assert.ok(!m.catalogs[2].extra[0].options.some((o) => o.includes('Santos Populares')));
 });
-test('Especial da Época (filmes): sem cartaz, só títulos', () => {
-  const { metas } = json(`/${CFG}/catalog/movie/especial-epoca.json`);
-  assert.ok(metas.length > 50, `só ${metas.length}`);
-  assert.ok(metas.every((m) => m.id.startsWith('tt')));
+test('Especial da Época (filmes): 10 do dia na 1.ª página, o resto nas seguintes, sem repetidos', () => {
+  const page = (skip) => json(`/${CFG}/catalog/movie/especial-epoca${skip ? `/skip=${skip}` : ''}.json`).metas;
+  const p0 = page(0);
+  const p1 = page(10);
+  const p2 = page(100);
+  assert.strictEqual(p0.length, 10);
+  assert.strictEqual(p1.length, 90);
+  assert.ok(p2.length > 0);
+  const ids = [...p0, ...p1, ...p2].map((m) => m.id);
+  assert.strictEqual(new Set(ids).size, ids.length, 'repetidos');
+  assert.ok(ids.every((id) => id.startsWith('tt')));
+});
+
+test('Rotação: muda de um dia para o outro e nunca repete o dia anterior', () => {
+  const { dailyPick } = require('../lib/rotation');
+  const ids = Array.from({ length: 100 }, (_, i) => `tt${i}`);
+  let prev = null;
+  for (let d = 0; d < 60; d++) {
+    const day = new Date(Date.UTC(2026, 11, 1) + d * 86400000).toISOString().slice(0, 10);
+    const pick = dailyPick(ids, 'teste', day);
+    assert.strictEqual(new Set(pick).size, 10);
+    assert.deepStrictEqual(dailyPick(ids, 'teste', day), pick, 'igual durante o dia');
+    if (prev) assert.ok(!pick.some((id) => prev.includes(id)), `repetiu em ${day}`);
+    prev = pick;
+  }
 });
 test('Especial da Época (séries)', () => {
   const { metas } = json(`/${CFG}/catalog/series/especial-epoca.json`);

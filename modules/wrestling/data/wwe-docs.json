@@ -10,7 +10,7 @@
   "poster": "https://images.metahub.space/poster/small/tt41508977/img",
   "background": "https://images.metahub.space/background/medium/tt41508977/img",
   "summary": "Terry Bollea became Hulk Hogan. This unfiltered documentary reveals the man behind the legend through his final interview.",
-  "rating": "7.5"
+  "rating": "7.6"
  },
  {
   "key": "movie:the heartbreak kid becoming shawn michaels",
@@ -85,10 +85,10 @@
   "name": "Chyna: Wrestling with Demons",
   "year": 2023,
   "releaseInfo": "2023",
-  "poster": "https://m.media-amazon.com/images/M/MV5BYmY3NjI5NzUtNmU5MC00YmFmLWI1ZTgtOTAxMmJhMmEwZDFjXkEyXkFqcGc@._V1_SX250.jpg",
+  "poster": "https://images.metahub.space/poster/small/tt30488066/img",
   "background": null,
   "summary": "",
-  "rating": "6.6"
+  "rating": "6.5"
  },
  {
   "key": "movie:woooooo becoming ric flair",
@@ -127,7 +127,7 @@
   "poster": "https://images.metahub.space/poster/small/tt14627480/img",
   "background": "https://images.metahub.space/background/medium/tt14627480/img",
   "summary": "Chronicles the minds of the most diabolical antagonists in WWE history and their impact on mainstream culture.",
-  "rating": null
+  "rating": "7.6"
  },
  {
   "key": "movie:vice versa chyna",
@@ -153,7 +153,7 @@
   "poster": "https://images.metahub.space/poster/small/tt14403784/img",
   "background": "https://images.metahub.space/background/medium/tt14403784/img",
   "summary": "Features eight original two-hour documentaries showcasing the stories behind some of the most memorable WWE Superstars of all time.",
-  "rating": "8.4"
+  "rating": "8.3"
  },
  {
   "key": "series:undertaker the last ride",
@@ -192,7 +192,7 @@
   "poster": "https://live.metahub.space/poster/small/tt7078318/img",
   "background": "https://live.metahub.space/background/medium/tt7078318/img",
   "summary": "A documentary about World Wrestling Federation Hall of Famer Bruno Sammartino.",
-  "rating": "6.6"
+  "rating": "6.7"
  },
  {
   "key": "series:dark side of the ring",
@@ -286,19 +286,6 @@
   "rating": "7.8"
  },
  {
-  "key": "movie:daniel bryan just say yes yes yes",
-  "imdb": "tt4709580",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "Daniel Bryan: Just Say Yes! Yes! Yes!",
-  "year": 2015,
-  "releaseInfo": "2015",
-  "poster": "https://images.metahub.space/poster/small/tt4709580/img",
-  "background": "https://images.metahub.space/background/medium/tt4709580/img",
-  "summary": "Daniel Bryan has shattered the mold of a WWE main event Superstar on the strength of one word- YES! Now, get a behind-the-scenes look at his incredible journey from his wrestling dreams as ...",
-  "rating": "7.6"
- },
- {
   "key": "series:wwe 24",
   "imdb": "tt4662888",
   "type": "series",
@@ -309,7 +296,7 @@
   "poster": "https://images.metahub.space/poster/small/tt4662888/img",
   "background": "https://images.metahub.space/background/medium/tt4662888/img",
   "summary": "A series of documentaries exclusive to the WWE Network, featuring a behind the scenes look at the superstars and events of the WWE.",
-  "rating": "8.6"
+  "rating": "8.3"
  },
  {
   "key": "movie:warrior the ultimate legend",
@@ -322,20 +309,7 @@
   "poster": "https://images.metahub.space/poster/small/tt4033766/img",
   "background": "https://images.metahub.space/background/medium/tt4033766/img",
   "summary": "Charismatic. Loner. Enigma. Warrior has been described many ways, but above them all is Legend. Examine the most outspoken and intense WWE Superstar of all time in this revealing documentary which examines the life, career and fin...",
-  "rating": "8.2"
- },
- {
-  "key": "movie:macho man the randy savage story",
-  "imdb": "tt3970576",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "Macho Man: The Randy Savage Story",
-  "year": 2014,
-  "releaseInfo": "2014",
-  "poster": "https://images.metahub.space/poster/small/tt3970576/img",
-  "background": "https://images.metahub.space/background/medium/tt3970576/img",
-  "summary": "WWE fans, you have waited long enough! His glistening wardrobe, often-imitated cadence and grandiose style was outshined only by his virtuoso performances in the ring. Macho Man, with his ...",
-  "rating": "7.8"
+  "rating": "7.5"
  },
  {
   "key": "series:the monday night war wwe vs wcw",
@@ -352,120 +326,16 @@
  },
  {
   "key": "movie:triple h thy kingdom come",
-  "imdb": "tt3103128",
+  "imdb": "tt20258772",
   "type": "movie",
   "group": "wrestlers",
-  "name": "WWE: Triple H - Thy Kingdom Come",
+  "name": "Thy Kingdom Come",
   "year": 2013,
   "releaseInfo": "2013",
-  "poster": "https://images.metahub.space/poster/small/tt3103128/img",
-  "background": "https://images.metahub.space/background/medium/tt3103128/img",
-  "summary": "In this rare match from his earliest days in sports entertainment, the man who would was not yet known as The Game takes on the legendary Ricky Steamboat on WCW Saturday Night.",
-  "rating": "8.0"
- },
- {
-  "key": "movie:the epic journey of dwayne the rock johnson",
-  "imdb": "tt2198229",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "The Epic Journey of Dwayne 'The Rock' Johnson",
-  "year": 2012,
-  "releaseInfo": "2012",
-  "poster": "https://images.metahub.space/poster/small/tt2198229/img",
-  "background": "https://images.metahub.space/background/medium/tt2198229/img",
-  "summary": "Finally...the Rock has come back to WWE and finally...the Rock's story is being told in its entirety! From growing up in a sports entertainment family to playing Division 1 NCAA football at...",
-  "rating": "8.0"
- },
- {
-  "key": "movie:rock vs cena once in a lifetime",
-  "imdb": "tt2720954",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "Rock vs. Cena: Once in a Lifetime",
-  "year": 2012,
-  "releaseInfo": "2012",
-  "poster": "https://images.metahub.space/poster/small/tt2720954/img",
-  "background": "https://images.metahub.space/background/medium/tt2720954/img",
-  "summary": "THIS is a ONCE IN A LIFETIME story of two transcendent Superstars divided by polar opposite backgrounds, yet magnetized by equally larger-than-life personas. The Rock returns to the land he...",
-  "rating": "6.7"
- },
- {
-  "key": "movie:cm punk best in the world",
-  "imdb": "tt2322674",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "WWE: CM Punk - Best in the World",
-  "year": 2012,
-  "releaseInfo": "2012",
-  "poster": "https://images.metahub.space/poster/small/tt2322674/img",
-  "background": "https://images.metahub.space/background/medium/tt2322674/img",
-  "summary": "For the first time ever, experience the rise of CM Punk with CM Punk: Best in the World! From his early days in the Indy circuit to his explosive transformation into the most unabashed, ...",
-  "rating": "8.5"
- },
- {
-  "key": "movie:the attitude era",
-  "imdb": "tt2437710",
-  "type": "movie",
-  "group": "company",
-  "name": "Attitude Era",
-  "year": 2012,
-  "releaseInfo": "2012",
-  "poster": "https://images.metahub.space/poster/small/tt2437710/img",
-  "background": "https://images.metahub.space/background/medium/tt2437710/img",
-  "summary": "A look at the highest rated period in the history of professional wrestling.",
-  "rating": "7.7"
- },
- {
-  "key": "movie:stone cold steve austin the bottom line on the most popular superstar of all time",
-  "imdb": "tt2087951",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "Stone Cold Steve Austin: The Bottom Line on the Most Popular Superstar of All Time",
-  "year": 2011,
-  "releaseInfo": "2011",
-  "poster": "https://images.metahub.space/poster/small/tt2087951/img",
-  "background": "https://images.metahub.space/background/medium/tt2087951/img",
-  "summary": "At his apex, Stone Cold Steve Austin was a pop culture phenomenon, the biggest superstar in the history of sports entertainment.",
-  "rating": "8.3"
- },
- {
-  "key": "movie:randy orton the evolution of a predator",
-  "imdb": "tt2011200",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "Randy Orton: The Evolution of a Predator",
-  "year": 2011,
-  "releaseInfo": "2011",
-  "poster": "https://images.metahub.space/poster/small/tt2011200/img",
-  "background": "https://images.metahub.space/background/medium/tt2011200/img",
-  "summary": "He's one of the most dangerous competitors in the history of WWE. He's relentless and remorseless; the Apex Predator. Randy Orton can end matches in the blink of an eye with his devastating...",
-  "rating": "7.0"
- },
- {
-  "key": "movie:rey mysterio the life of a masked man",
-  "imdb": "tt1959604",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "WWE: Rey Mysterio - The Life of a Masked Man",
-  "year": 2011,
-  "releaseInfo": "2011",
-  "poster": "https://images.metahub.space/poster/small/tt1959604/img",
-  "background": "https://images.metahub.space/background/medium/tt1959604/img",
-  "summary": "For the first time ever, Rey Mysterio, perhaps the greatest high flyer in the annals of sports entertainment, sits down and discusses his historic career in never-before-seen interviews. ...",
-  "rating": "6.9"
- },
- {
-  "key": "movie:the true story of wrestlemania",
-  "imdb": "tt1843301",
-  "type": "movie",
-  "group": "company",
-  "name": "The True Story of WrestleMania",
-  "year": 2011,
-  "releaseInfo": "2011",
-  "poster": "https://images.metahub.space/poster/small/tt1843301/img",
-  "background": "https://images.metahub.space/background/medium/tt1843301/img",
-  "summary": "It is the most anticipated yearly event in Sports Entertainment, an annual pop culture touch point. For more than 25 years, WrestleMania has hosted the biggest matches, the biggest stars, ...",
-  "rating": "7.5"
+  "poster": "https://images.metahub.space/poster/small/tt20258772/img",
+  "background": null,
+  "summary": "A religious studies scholar and a widowed reporter band together to survive after unidentified human bodies start dropping from the sky across the globe in a crisis of biblical proportions.",
+  "rating": null
  },
  {
   "key": "movie:bret hart survival of the hitman",
@@ -481,32 +351,6 @@
   "rating": "6.1"
  },
  {
-  "key": "movie:hart and soul the hart family anthology",
-  "imdb": "tt1611851",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "Hart and Soul: The Hart Family Anthology",
-  "year": 2010,
-  "releaseInfo": "2010",
-  "poster": "https://images.metahub.space/poster/small/tt1611851/img",
-  "background": "https://images.metahub.space/background/medium/tt1611851/img",
-  "summary": "The Hart Family has long served as Canada's first family of sports entertainment; from patriarch Stu Hart and his Stampede wrestling and Dungeon, a training site that has produced multiple ...",
-  "rating": "7.6"
- },
- {
-  "key": "movie:breaking the code behind the walls of chris jericho",
-  "imdb": "tt1712167",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "Breaking the Code: Behind the Walls of Chris Jericho",
-  "year": 2010,
-  "releaseInfo": "2010",
-  "poster": "https://images.metahub.space/poster/small/tt1712167/img",
-  "background": "https://images.metahub.space/background/medium/tt1712167/img",
-  "summary": "For nearly twenty years, Chris Jericho has stolen the spotlight, becoming one of the most recognized Superstars in sports-entertainment history. Now fans can learn his entire life story, ...",
-  "rating": "7.9"
- },
- {
   "key": "movie:finding hulk hogan",
   "imdb": "tt1772266",
   "type": "movie",
@@ -517,137 +361,7 @@
   "poster": "https://images.metahub.space/poster/small/tt1772266/img",
   "background": "https://images.metahub.space/background/medium/tt1772266/img",
   "summary": "Hulk Hogan explores the rise and fall of both his personal life and career as he prepares for a return to the professional wrestling business with TNA Wrestling.",
-  "rating": "6.5"
- },
- {
-  "key": "movie:batista i walk alone",
-  "imdb": "tt1515969",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "WWE: Batista - I Walk Alone",
-  "year": 2009,
-  "releaseInfo": "2009",
-  "poster": "https://images.metahub.space/poster/small/tt1515969/img",
-  "background": "https://images.metahub.space/background/medium/tt1515969/img",
-  "summary": "The career retrospective of the Animal Batista",
-  "rating": "7.1"
- },
- {
-  "key": "movie:the rise and fall of wcw",
-  "imdb": "tt1483817",
-  "type": "movie",
-  "group": "company",
-  "name": "WWE: The Rise and Fall of WCW",
-  "year": 2009,
-  "releaseInfo": "2009",
-  "poster": "https://images.metahub.space/poster/small/tt1483817/img",
-  "background": "https://images.metahub.space/background/medium/tt1483817/img",
-  "summary": "The Rise & Fall of WCW examines the storied history of World Championship Wrestling, from its beginnings in the territory system through Ted Turner's acquisition and the savage battles with...",
-  "rating": "7.5"
- },
- {
-  "key": "movie:the legacy of stone cold steve austin",
-  "imdb": "tt1332547",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "The Legacy of Stone Cold Steve Austin",
-  "year": 2008,
-  "releaseInfo": "2008",
-  "poster": "https://images.metahub.space/poster/small/tt1332547/img",
-  "background": "https://images.metahub.space/background/medium/tt1332547/img",
-  "summary": "",
-  "rating": "7.8"
- },
- {
-  "key": "movie:twist of fate the matt and jeff hardy story",
-  "imdb": "tt1346324",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "WWE: Twist of Fate - The Matt and Jeff Hardy Story",
-  "year": 2008,
-  "releaseInfo": "2008",
-  "poster": "https://images.metahub.space/poster/small/tt1346324/img",
-  "background": "https://images.metahub.space/background/medium/tt1346324/img",
-  "summary": "Twist of Fate: The Matt and Jeff Hardy Story includes two features in one--as each brother gets a chance to shine in the spotlight. First Matt Hardy was born to wrestler--from his earliest ...",
-  "rating": "7.1"
- },
- {
-  "key": "movie:edge a decade of decadence",
-  "imdb": "tt1359593",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "WWE Edge: A Decade of Decadence",
-  "year": 2008,
-  "releaseInfo": "2008",
-  "poster": "https://images.metahub.space/poster/small/tt1359593/img",
-  "background": "https://images.metahub.space/background/medium/tt1359593/img",
-  "summary": "Love him or hate him, you cannot deny the impact EDGE has had on WWE. He is responsible for some of the most infamous moments in sports entertainment history. Utilizing his incredible ...",
-  "rating": "7.8"
- },
- {
-  "key": "movie:shawn michaels heartbreak and triumph",
-  "imdb": "tt1277734",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "The Shawn Michaels Story: Heartbreak and Triumph",
-  "year": 2007,
-  "releaseInfo": "2007",
-  "poster": "https://images.metahub.space/poster/small/tt1277734/img",
-  "background": "https://images.metahub.space/background/medium/tt1277734/img",
-  "summary": "He is one of the most charismatic showmen ever to grace a WWE ring. He is HBK: The Heartbreak Kid - the most resilient champion in WWE. And pound for pound, he may well be the toughest. He ...",
-  "rating": "8.2"
- },
- {
-  "key": "movie:the american dream the dusty rhodes story",
-  "imdb": "tt0940650",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "The American Dream: The Dusty Rhodes Story",
-  "year": 2006,
-  "releaseInfo": "2006",
-  "poster": "https://images.metahub.space/poster/small/tt0940650/img",
-  "background": "https://images.metahub.space/background/medium/tt0940650/img",
-  "summary": "Chronicles Stories Of The American Dream Dusty Rhoades.",
-  "rating": "7.4"
- },
- {
-  "key": "movie:brian pillman loose cannon",
-  "imdb": "tt0932958",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "Brian Pillman: Loose Cannon",
-  "year": 2006,
-  "releaseInfo": "2006",
-  "poster": "https://images.metahub.space/poster/small/tt0932958/img",
-  "background": "https://images.metahub.space/background/medium/tt0932958/img",
-  "summary": "A history of the career of Flyin' Brian Pillman from WCW days to the WWE.",
-  "rating": "7.9"
- },
- {
-  "key": "movie:the bret hart story the best there is the best there was the best there ever will be",
-  "imdb": "tt0296523",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "The Bret Hart Story: The Best There Is, the Best There Was, the Best There Ever Will Be",
-  "year": 2005,
-  "releaseInfo": "2005",
-  "poster": "https://images.metahub.space/poster/small/tt0296523/img",
-  "background": "https://images.metahub.space/background/medium/tt0296523/img",
-  "summary": "Bret portrays in his own words, how he became: The best there is, the best there was and the best there ever will be.",
-  "rating": "8.4"
- },
- {
-  "key": "movie:the self destruction of the ultimate warrior",
-  "imdb": "tt0481960",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "The Self Destruction of the Ultimate Warrior",
-  "year": 2005,
-  "releaseInfo": "2005",
-  "poster": "https://images.metahub.space/poster/small/tt0481960/img",
-  "background": "https://images.metahub.space/background/medium/tt0481960/img",
-  "summary": "The Ultimate Warrior's meteoric rise to fame and fortune following his defeat of Hulk Hogan, his rivalries with other wrestlers such as Randy Savage and Rick Rude, and his rapid burn-out when the pressures of fame got too much for him.",
-  "rating": "6.9"
+  "rating": "6.4"
  },
  {
   "key": "movie:eddie guerrero cheating death stealing life",
@@ -663,52 +377,13 @@
   "rating": "7.8"
  },
  {
-  "key": "movie:mick foley s greatest hits and misses a life in wrestling",
-  "imdb": "tt0416980",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "Mick Foley's Greatest Hits & Misses: A Life in Wrestling",
-  "year": 2004,
-  "releaseInfo": "2004",
-  "poster": "https://images.metahub.space/poster/small/tt0416980/img",
-  "background": "https://images.metahub.space/background/medium/tt0416980/img",
-  "summary": "Matches Included.",
-  "rating": "8.2"
- },
- {
-  "key": "movie:the rise and fall of ecw",
-  "imdb": "tt0440751",
-  "type": "movie",
-  "group": "company",
-  "name": "The Rise & Fall of ECW",
-  "year": 2004,
-  "releaseInfo": "2004",
-  "poster": "https://images.metahub.space/poster/small/tt0440751/img",
-  "background": "https://images.metahub.space/background/medium/tt0440751/img",
-  "summary": "A documentary on the rise and fall of cult wrestling federation ECW",
-  "rating": "8.5"
- },
- {
-  "key": "movie:brock lesnar here comes the pain",
-  "imdb": "tt0378997",
-  "type": "movie",
-  "group": "wrestlers",
-  "name": "WWE: Brock Lesnar: Here Comes the Pain",
-  "year": 2003,
-  "releaseInfo": "2003",
-  "poster": "https://images.metahub.space/poster/small/tt0378997/img",
-  "background": "https://images.metahub.space/background/medium/tt0378997/img",
-  "summary": "The pain is back! Eight years after hitting the WWE with F-5 fury, Brock Lesnar has returned to deliver destruction to the WWE Universe for a second time. Brock Lesnar Here Comes the Pain! ...",
-  "rating": "7.0"
- },
- {
   "key": "movie:beyond the mat",
   "imdb": "tt0218043",
   "type": "movie",
   "group": "company",
   "name": "Beyond the Mat",
-  "year": 1999,
-  "releaseInfo": "1999",
+  "year": 2000,
+  "releaseInfo": "2000",
   "poster": "https://images.metahub.space/poster/small/tt0218043/img",
   "background": "https://images.metahub.space/background/medium/tt0218043/img",
   "summary": "A heartfelt documentary focusing on the day-to-day lives of professional wrestlers, some on the rise, some on the wane, and others fighting for their lives.",

@@ -8,6 +8,8 @@
 const epocas = require('./index');
 const tmdbCatalogs = require('./lib/tmdb-catalogs');
 const tmdbMeta = require('./lib/tmdb-meta');
+const { rotate, SIZE: ROTATION_SIZE } = require('./lib/rotation');
+const { secondsToMidnight } = require('./lib/dates');
 const { LANGS } = require('./lib/i18n');
 const engine = require('./lib/engine');
 const { renderHubPage } = require('./lib/hub-page');
@@ -15,6 +17,7 @@ const { LOGO_SVG } = require('./lib/pages');
 
 const sagas = require('./modules/sagas');
 const wrestling = require('./modules/wrestling');
+const fightVisual = require('./lib/fight-visual');
 const wrestlingCatalogs = require('./modules/wrestling/lib/catalogs');
 const sagaViews = require('./modules/sagas/lib/views');
 
@@ -22,6 +25,10 @@ const VERSION = '2.1.0';
 const ADDON_NAME = 'Mix de Catálogos';
 const MODULES = ['epocas', 'tmdb', 'sagas', 'wrestling'];
 const AGES = [0, 6, 12, 16];
+// Os catálogos TMDB da primeira versão (os links gerados nessa altura não guardavam esta lista).
+const FIRST_TMDB_KINDS = ['popular', 'tendencias', 'top', 'ano', 'lingua'];
+// Os catálogos de luta que já existiam antes de os links guardarem a lista (todos menos o ufc7).
+const FIRST_WRESTLING_TOKENS = ['wwe', 'wwe7', 'wweano', 'wwetop', 'aew', 'aew7', 'aewano', 'aewtop', 'tna', 'tna7', 'tnaano', 'tnatop', 'ufc', 'ufcano', 'ufcfn', 'ufctop', 'ufcshows'];
 const TMDB_REGIONS = { pt: 'pt-PT', br: 'pt-BR', es: 'es-ES', mx: 'es-MX', fr: 'fr-FR', it: 'it-IT', de: 'de-DE', gb: 'en-GB', us: 'en-US' };
 const LANG_REGIONS = { pt: 'pt-PT', en: 'en-US', es: 'es-ES', fr: 'fr-FR', it: 'it-IT', de: 'de-DE' };
 
@@ -48,9 +55,11 @@ const CORS = {
 //   l  língua (pt, en, es, fr, it, de)       k  chave do TMDB
 //   a  idade máxima (0 = sem restrição, 6, 12, 16)
 //   m  módulos ligados                       e  { p país, o ordem, s épocas desligadas }
-//   t  { c catálogos TMDB }                  s  { h sagas no ecrã inicial }
+//   t  { c catálogos TMDB ligados, k catálogos TMDB que já existiam quando o link foi gerado }
+//   s  { h sagas no ecrã inicial }
 //   w  { c catálogos de wrestling, l "fight" (separador próprio) | "classic" (Filmes e Séries),
 //        h catálogos de wrestling também no ecrã inicial }
+//   r  ordem das filas do ecrã inicial: chaves de rowKey() ("epocas", "tmdb:top10", "sagas", "wrestling")
 function defaultConfig() {
   return {
     l: 'pt',
@@ -61,6 +70,7 @@ function defaultConfig() {
     t: { c: [...tmdbCatalogs.KINDS] },
     s: { h: [] },
     w: { c: wrestlingCatalogs.defaultTokens(), l: 'fight', h: [] },
+    r: [],
   };
 }
 
@@ -90,9 +100,24 @@ function decodeConfig(raw, acceptLanguage) {
     if (json.e && typeof json.e === 'object') config.e = { ...config.e, ...json.e };
     // Configurações antigas: "Modo Família" = até 12 anos.
     if (!config.a && json.e && json.e.f) config.a = 12;
-    if (json.t && Array.isArray(json.t.c)) config.t.c = tmdbCatalogs.KINDS.filter((k) => json.t.c.includes(k));
+    // Catálogos TMDB: os escolhidos, mais os que apareceram depois de o link ser gerado (ficam ligados
+    // sozinhos). Links antigos sem `k` foram gerados quando só havia os 5 primeiros catálogos.
+    if (json.t && Array.isArray(json.t.c)) {
+      const known = Array.isArray(json.t.k) ? json.t.k : FIRST_TMDB_KINDS;
+      config.t.c = tmdbCatalogs.KINDS.filter((k) => json.t.c.includes(k) || !known.includes(k));
+    }
     if (json.s && Array.isArray(json.s.h)) config.s.h = json.s.h.map(String);
-    if (json.w && typeof json.w === 'object') config.w = { ...config.w, ...json.w };
+    if (Array.isArray(json.r)) config.r = json.r.map(String).slice(0, 50);
+    if (json.w && typeof json.w === 'object') {
+      config.w = { ...config.w, ...json.w };
+      // Catálogos de luta que apareceram depois de o link ser gerado: ficam ligados sozinhos (se forem
+      // dos que vêm ligados por defeito). Links antigos sem `k` não tinham o "UFC · Últimos 7 eventos".
+      if (Array.isArray(json.w.c)) {
+        const known = Array.isArray(json.w.k) ? json.w.k : FIRST_WRESTLING_TOKENS;
+        const added = wrestlingCatalogs.defaultTokens().filter((t) => !known.includes(t) && !json.w.c.includes(t));
+        config.w.c = wrestlingCatalogs.CATALOGS.map((c) => c.token).filter((t) => json.w.c.includes(t) || added.includes(t));
+      }
+    }
   } catch {
     // Configuração estragada: fica a predefinida.
   }
@@ -125,10 +150,13 @@ function moduleConfig(config, mod) {
 }
 
 function tmdbContext(config) {
-  const country = on(config, 'epocas') ? config.e.p : null;
+  // O país escolhido vale para tudo (estreias, datas e títulos), mesmo com a Especial da Época desligada.
+  const country = config.e.p && config.e.p !== 'mundo' ? config.e.p : null;
   const language = (config.l === 'pt' && country === 'br') || (config.l === 'es' && country === 'mx') ? TMDB_REGIONS[country] : LANG_REGIONS[config.l];
   const region = country && TMDB_REGIONS[country] ? TMDB_REGIONS[country].slice(3) : undefined;
-  return { key: tmdbKey(config), language, region, age: config.a };
+  // Dia no fuso do país (a rotação diária das filas do início muda à meia-noite desse país).
+  const day = engine.localToday({ country: config.e.p || 'mundo' }).toISOString().slice(0, 10);
+  return { key: tmdbKey(config), language, region, age: config.a, day };
 }
 
 // Põe a opção "Todos" (se existir) em primeiro lugar no filtro de um catálogo: assim fica escolhida
@@ -163,6 +191,30 @@ function homeRule(catalog, home) {
     out.extra = extras;
   }
   return out;
+}
+
+// ---- Ordem das filas do ecrã inicial ----
+// Cada fila tem uma chave: "epocas" (Especial da Época), "tmdb:<catálogo>" (Top 10, Popular…), "sagas"
+// (as sagas marcadas para o início) e "wrestling" (os catálogos de luta marcados). Os filmes e as séries
+// da mesma fila ficam juntos. Ordem por defeito: a de ROW_KEYS.
+const ROW_KEYS = [
+  'epocas',
+  ...tmdbCatalogs.KINDS.filter((k) => !tmdbCatalogs.DISCOVER_ONLY.includes(k)).map((k) => `tmdb:${k}`),
+  'sagas',
+  'wrestling',
+];
+function rowKey(mod, catalogId) {
+  if (mod === 'tmdb') return `tmdb:${String(catalogId).slice(tmdbCatalogs.ID_PREFIX.length)}`;
+  return mod;
+}
+// Ordena as filas pela ordem escolhida; as que não estão na lista ficam depois, pela ordem por defeito.
+function orderRows(rows, order) {
+  const wanted = [...(Array.isArray(order) ? order : []).filter((k) => ROW_KEYS.includes(k)), ...ROW_KEYS];
+  const rank = (key) => {
+    const i = wanted.indexOf(key);
+    return i === -1 ? wanted.length : i;
+  };
+  return [...rows].sort((a, b) => rank(a.key) - rank(b.key) || a.index - b.index).map((r) => r.c);
 }
 
 // ---- Manifest ----
@@ -203,7 +255,8 @@ function build(rawConfig, config, origin) {
       defs.set(`${c.type}|${c.id}`, c);
       if (!types.includes(c.type)) types.push(c.type);
       const required = (c.extra || []).some((e) => e.isRequired);
-      (required ? discoverCatalogs : homeCatalogs).push(c);
+      if (required) discoverCatalogs.push(c);
+      else homeCatalogs.push({ c, key: rowKey(mod, c.id), index: homeCatalogs.length });
     }
   };
 
@@ -240,7 +293,7 @@ function build(rawConfig, config, origin) {
     resources,
     types: [...new Set([...(types.length ? types : ['movie', 'series']), 'movie', 'series'])],
     idPrefixes: metaPrefixes,
-    catalogs: [...homeCatalogs, ...discoverCatalogs],
+    catalogs: [...orderRows(homeCatalogs, config.r), ...discoverCatalogs],
     behaviorHints: { configurable: true, configurationRequired: false },
   };
   const result = { manifest: JSON.stringify(manifest), owner, defs };
@@ -287,15 +340,28 @@ async function sagasWithTmdb(req, res, url, language) {
       data.metas = (data.metas || []).map((m) => {
         const t = SAGAS_TMDB[m.id];
         if (!t) return m;
-        return { ...m, name: (t.l && t.l[language]) || m.name, poster: t.pp ? `${TMDB_IMG}${t.pp}` : m.poster };
+        const poster = (t.pl && t.pl[language.slice(0, 2)]) || t.pp; // poster na língua escolhida, senão o principal
+        return { ...m, name: (t.l && t.l[language]) || m.name, poster: poster ? `${TMDB_IMG}${poster}` : m.poster };
       });
       body = JSON.stringify(data);
     } catch {
       // Resposta inesperada: segue como veio.
     }
   }
-  res.writeHead(out.status, out.headers);
+  res.writeHead(out.status, withoutLength(out.headers));
   res.end(body);
+}
+
+// Cabeçalhos de uma resposta cujo corpo mudou: o tamanho antigo deixa de servir.
+function withoutLength(headers) {
+  const out = { ...(headers || {}) };
+  for (const k of Object.keys(out)) if (k.toLowerCase() === 'content-length') delete out[k];
+  return out;
+}
+
+// Id do catálogo de luta sem o prefixo do Mix ("fight_wwe_recent" -> "wwe_recent").
+function fightCatalogId(id) {
+  return String(id).replace(/^fight_/, '');
 }
 
 // Pede a resposta a um módulo sem a enviar logo (para a poder ver ou mudar antes).
@@ -381,7 +447,7 @@ async function requestHandler(req, res) {
   const first = segments[0] || '';
 
   if (!first || first === 'configure') {
-    const html = renderHubPage({ origin, config, hasConfig: Boolean(rawConfig), acceptLanguage: req.headers['accept-language'], formatDate: epocas.formatDate, engine, fightName });
+    const html = renderHubPage({ origin, config, hasConfig: Boolean(rawConfig), acceptLanguage: req.headers['accept-language'], formatDate: epocas.formatDate, engine, fightName, rowKeys: ROW_KEYS });
     return send(res, 200, html, 'text/html; charset=utf-8', 0);
   }
 
@@ -407,15 +473,51 @@ async function requestHandler(req, res) {
         segments[3] = `${new URLSearchParams(extra).toString().replace(/\+/g, '%20')}.json`;
       }
     }
+    // A rotação diária muda à meia-noite do país: a cache das respostas não passa dessa hora.
+    const untilMidnight = Math.min(3 * 3600, secondsToMidnight(engine.getCountry(config.e.p || 'mundo').tz));
     if (mod === 'tmdb') {
       const metas = await tmdbCatalogs.catalogMetas(id, type, extra, tmdbContext(config));
-      return send(res, 200, JSON.stringify({ metas, cacheMaxAge: 3 * 3600 }), 'application/json; charset=utf-8', 3 * 3600);
+      return send(res, 200, JSON.stringify({ metas, cacheMaxAge: untilMidnight }), 'application/json; charset=utf-8', untilMidnight);
     }
     // O Wrestling só conhece o seu separador pelo nome interno ("Fight").
     if (mod === 'wrestling' && isFightName(type)) segments[1] = encodeURIComponent(FIGHT_TYPE);
     const rest = segments.join('/') + (query ? `?${query}` : '');
     const cfg = moduleConfig(config, mod);
+    // Catálogos de luta marcados para o ecrã inicial, pedidos sem género: 10 títulos do dia na 1.ª página.
+    const def = built.defs.get(key);
+    const genreExtra = def && (def.extra || []).find((e) => e.name === 'genre');
+    const skip = Math.max(0, parseInt(extra.skip, 10) || 0);
+    if (mod === 'wrestling' && !extra.genre && (!genreExtra || !genreExtra.isRequired) && (skip === 0 || skip === ROTATION_SIZE)) {
+      const firstPage = await capture('wrestling', req, `/${cfg}/catalog/${segments[1]}/${segments[2].replace(/\.json$/, '')}.json`);
+      let metas = [];
+      try {
+        metas = JSON.parse(firstPage.body).metas || [];
+      } catch {
+        metas = [];
+      }
+      const day = engine.localToday({ country: config.e.p || 'mundo' }).toISOString().slice(0, 10);
+      const rotated = rotate(metas, { name: `wrestling|${id}`, day, skip, pool: metas.length, pageSize: metas.length });
+      const page = fightVisual.decorateCatalog(rotated, { catalogId: fightCatalogId(id), language: config.l, today: day });
+      return send(res, 200, JSON.stringify({ metas: page, cacheMaxAge: untilMidnight }), 'application/json; charset=utf-8', untilMidnight);
+    }
     if (mod === 'sagas') return sagasWithTmdb(req, res, `${cfg ? `/${cfg}` : ''}/${rest}`, tmdbContext(config).language);
+    if (mod === 'wrestling') {
+      // Posters mais leves, dia do episódio no nome e "🔴 Hoje".
+      const out = await capture('wrestling', req, `${cfg ? `/${cfg}` : ''}/${rest}`);
+      let body = out.body;
+      if (out.status === 200) {
+        try {
+          const data = JSON.parse(body);
+          const day = engine.localToday({ country: config.e.p || 'mundo' }).toISOString().slice(0, 10);
+          data.metas = fightVisual.decorateCatalog(data.metas, { catalogId: fightCatalogId(id), language: config.l, today: day });
+          body = JSON.stringify(data);
+        } catch {
+          // Resposta inesperada: segue como veio.
+        }
+      }
+      res.writeHead(out.status, withoutLength(out.headers));
+      return res.end(body);
+    }
     return forward(mod, req, res, `${cfg ? `/${cfg}` : ''}/${rest}`);
   }
 
@@ -427,15 +529,21 @@ async function requestHandler(req, res) {
     if (on(config, 'wrestling')) {
       if (isFightName(type)) segments[1] = encodeURIComponent(FIGHT_TYPE);
       const wrestlingUrl = `/${moduleConfig(config, 'wrestling')}/${segments.join('/')}`;
-      if (!id.startsWith('tt')) return forward('wrestling', req, res, wrestlingUrl);
       const fromWrestling = await capture('wrestling', req, wrestlingUrl);
       if (fromWrestling.status === 200 && /"meta":\{/.test(fromWrestling.body || '')) {
-        res.writeHead(200, fromWrestling.headers);
+        // Logótipo oficial no topo da ficha (do evento ou programa; senão, da promoção).
+        const body = await fightVisual.withLogo(fromWrestling.body, { language: tmdbContext(config).language, key: config.k });
+        res.writeHead(200, withoutLength(fromWrestling.headers));
+        return res.end(body);
+      }
+      if (!id.startsWith('tt')) {
+        res.writeHead(fromWrestling.status, fromWrestling.headers);
         return res.end(fromWrestling.body);
       }
     }
     if (!/^tt\d+$/.test(id) || (type !== 'movie' && type !== 'series')) return notFound(res);
-    const meta = (await tmdbMeta.meta(type, id, tmdbContext(config).language, config.k)) || (await cinemetaMeta(type, id));
+    const ctx = tmdbContext(config);
+    const meta = (await tmdbMeta.meta(type, id, ctx.language, config.k, ctx.region)) || (await cinemetaMeta(type, id));
     if (!meta) return sendJson(res, 404, { meta: null });
     return send(res, 200, JSON.stringify({ meta, cacheMaxAge: 6 * 3600 }), 'application/json; charset=utf-8', 6 * 3600);
   }
@@ -450,4 +558,4 @@ async function requestHandler(req, res) {
   return notFound(res);
 }
 
-module.exports = { requestHandler, decodeConfig, moduleConfig, defaultConfig, build, MODULES, FIGHT_NAMES };
+module.exports = { requestHandler, decodeConfig, moduleConfig, defaultConfig, build, MODULES, FIGHT_NAMES, ROW_KEYS };

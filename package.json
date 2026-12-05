@@ -10,7 +10,10 @@
     "test": "node tools/test.js && node tools/test-hub.js",
     "sync": "node tools/sync-modules.js",
     "cf:dev": "wrangler dev",
-    "cf:deploy": "wrangler deploy"
+    "cf:deploy": "wrangler deploy",
+    "update:wrestling": "node modules/wrestling/scripts/refresh-data.js",
+    "update:sagas": "node modules/sagas/tools/update.js",
+    "update:all": "npm run update:wrestling && npm run update:sagas && npm run update"
   },
   "engines": {
     "node": ">=20"

@@ -236,12 +236,17 @@ async function tvDetails(auth, id) {
 
 async function seasonEpisodes(auth, tvId, seasonNumber) {
   return cache.memo(
-    `tmdb:season:${tvId}:${seasonNumber}:${LANG}`,
+    // v2: cada episodio leva o poster oficial (vertical) da sua temporada.
+    `tmdb:season:v2:${tvId}:${seasonNumber}:${LANG}`,
     TTL_SEASON,
     async () => {
       const json = await call(auth, `/tv/${tvId}/season/${seasonNumber}`, { language: LANG });
       if (!json || !Array.isArray(json.episodes)) return [];
-      return json.episodes.map((ep) => normalizeEpisode(ep, seasonNumber)).filter((ep) => ep && ep.number > 0);
+      const seasonPoster = img(json.poster_path, 'w780');
+      return json.episodes
+        .map((ep) => normalizeEpisode(ep, seasonNumber))
+        .filter((ep) => ep && ep.number > 0)
+        .map((ep) => (seasonPoster ? { ...ep, seasonPoster } : ep));
     },
     { staleMs: 14 * 24 * HOUR }
   );

@@ -130,6 +130,15 @@ const CATALOGS = [
     byDefault: true,
   },
   {
+    token: 'ufc7',
+    id: 'ufc_recent',
+    type: 'movie',
+    kind: 'ufcrecent',
+    name: 'UFC — Últimos 7 Eventos',
+    label: 'UFC — os 7 eventos mais recentes já realizados (numerados e Fight Night)',
+    byDefault: true,
+  },
+  {
     token: 'ufcano',
     id: 'ufc_years',
     type: 'movie',
@@ -186,6 +195,7 @@ const EN_TEXT = {
   tna7: ['TNA — Last 7 Days', 'TNA — latest episode from the past week'],
   tnatop: ['TNA — Top 10 Events', 'TNA — the 10 featured events (Discover only)'],
   ufc: ['UFC — Numbered Events (newest first)', 'UFC 330, UFC 329…: numbered events (PPV), newest to oldest'],
+  ufc7: ['UFC — Last 7 Events', 'UFC — the 7 most recent events already held (numbered and Fight Night)'],
   ufcfn: ['UFC — Fight Night & Other Events', 'UFC Fight Night, UFC on ESPN/ABC and more (few have streams available)'],
   ufctop: ['UFC — Top 10 Events', 'UFC — the 10 featured numbered events (Discover only)'],
   ufcshows: ['UFC — Shows & Documentaries', 'UFC — series and shows (Fight Night, TUF, documentaries)'],
@@ -233,6 +243,7 @@ const SHORT_NAMES = {
   tnatop: 'TNA · Top 10',
   ufctop: 'UFC · Top 10',
   ufc: 'UFC',
+  ufc7: 'UFC · Últimos 7 eventos',
   ufcfn: 'UFC · Fight Night',
   ufcshows: 'UFC · Programas',
 };

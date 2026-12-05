@@ -3,6 +3,7 @@
 const engine = require('./lib/engine');
 const { GENRES, LANGS, strings, resolveLang } = require('./lib/i18n');
 const { secondsToMidnight } = require('./lib/dates');
+const { rotate } = require('./lib/rotation');
 const { renderConfigurePage, renderCalendarPage, LOGO_SVG } = require('./lib/pages');
 
 const VERSION = '1.1.0';
@@ -112,13 +113,16 @@ function getManifest(config, lang, origin) {
 }
 
 function toMeta(id, it, config) {
-  const region = engine.getCountry(config.country).region;
+  const country = engine.getCountry(config.country);
+  const region = country.region;
+  const lang = LANGS.includes(config.lang) ? config.lang : country.lang;
+  // Poster do TMDB na língua escolhida, senão o principal; sem TMDB, o do serviço de imagens do Cinemeta.
+  const tmdbPoster = (it.pl && it.pl[lang]) || it.pp;
   return {
     id,
     type: it.t,
     name: (region && it.l && it.l[region]) || it.n,
-    // Poster do TMDB quando o há (alguns títulos não têm poster no serviço de imagens do Cinemeta).
-    poster: it.pp ? `https://image.tmdb.org/t/p/w342${it.pp}` : POSTER_URL.replace('{id}', id),
+    poster: tmdbPoster ? `https://image.tmdb.org/t/p/w342${tmdbPoster}` : POSTER_URL.replace('{id}', id),
     posterShape: 'poster',
     releaseInfo: it.y ? String(it.y) : undefined,
     genres: it.g,
@@ -148,10 +152,14 @@ function catalogMetas(catalogId, type, extra, config) {
   } else {
     return null;
   }
-  return engine
-    .catalogEntries({ seasonIds, type, config, genre })
-    .slice(skip, skip + PAGE_SIZE)
-    .map((e) => toMeta(e.id, e.it, config));
+  const entries = engine.catalogEntries({ seasonIds, type, config, genre });
+  // Fila do ecrã inicial (Especial da Época sem género): 10 títulos que mudam todos os dias.
+  if (catalogId === CURRENT_ID && !genre) {
+    const day = engine.localToday(config).toISOString().slice(0, 10);
+    const name = `epocas|${type}|${config.country}|${seasonIds.join(',')}`;
+    return rotate(entries, { name, day, skip, pool: PAGE_SIZE, pageSize: PAGE_SIZE }).map((e) => toMeta(e.id, e.it, config));
+  }
+  return entries.slice(skip, skip + PAGE_SIZE).map((e) => toMeta(e.id, e.it, config));
 }
 
 // ---- HTTP ----

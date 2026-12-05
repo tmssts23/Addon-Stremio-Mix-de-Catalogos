@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-04",
+  "updated": "2026-12-05",
   "sagas": {
     "marvel": [
       {
@@ -7,7 +7,10 @@
         "type": "series",
         "name": "VisionQuest",
         "year": 2026,
-        "animated": false
+        "animated": false,
+        "wd": [
+          "Q642878"
+        ]
       }
     ],
     "star-wars": [
@@ -62,6 +65,15 @@
         "name": "Jujutsu Kaisen: Execution",
         "year": 2025,
         "animated": true
+      }
+    ],
+    "the-hunger-games": [
+      {
+        "id": "tt32558705",
+        "type": "movie",
+        "name": "The Hunger Games: Sunrise on the Reaping",
+        "year": 2026,
+        "animated": false
       }
     ]
   },
@@ -158,7 +170,7 @@
         "type": "movie",
         "name": "Dune: Part Three",
         "year": 2026,
-        "date": "2026-12-18",
+        "date": "2026-12-17",
         "animated": false
       }
     ],
@@ -169,16 +181,6 @@
         "name": "Avatar 4",
         "year": 2029,
         "date": "2029-12-21",
-        "animated": false
-      }
-    ],
-    "the-hunger-games": [
-      {
-        "id": "tt32558705",
-        "type": "movie",
-        "name": "The Hunger Games: Sunrise on the Reaping",
-        "year": 2026,
-        "date": "2026-11-20",
         "animated": false
       }
     ],
@@ -262,6 +264,26 @@
         "name": "THE ONE PIECE",
         "year": 2027,
         "date": "2027-02-01",
+        "animated": true
+      }
+    ],
+    "the-mummy": [
+      {
+        "id": "tt22408968",
+        "type": "movie",
+        "name": "The Mummy: Book of the Dead",
+        "year": 2027,
+        "date": "2027-10-15",
+        "animated": false
+      }
+    ],
+    "doraemon": [
+      {
+        "id": "tt48283560",
+        "type": "movie",
+        "name": "Doraemon: Nobita's Steam-Powered Time Machine",
+        "year": 2027,
+        "date": "2027-01-01",
         "animated": true
       }
     ]

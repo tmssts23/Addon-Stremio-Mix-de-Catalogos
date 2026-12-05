@@ -58,6 +58,49 @@ const catUrl = (cfg, c, extra) =>
     assert.strictEqual(manifest.catalogs[0].id, 'especial-epoca');
   });
 
+  await test('Desporto de Luta: posters leves, dia no nome e Hoje', async () => {
+    const fv = require('../lib/fight-visual');
+    const metas = [
+      { id: 'wwrs-ep-1-28-49', name: 'WWE SmackDown', releaseInfo: '04/12/2026', poster: 'https://image.tmdb.org/t/p/w780/a.jpg' },
+      { id: 'wwrs-ep-2-1-60', name: 'Raw', releaseInfo: '30/11/2026', poster: 'https://image.tmdb.org/t/p/original/b.jpg' },
+      { id: 'tt123', name: 'UFC 335', releaseInfo: '05/12/2026' },
+    ];
+    const pt = fv.decorateCatalog(metas, { catalogId: 'wwe_recent', language: 'pt', today: '2026-12-05' });
+    assert.strictEqual(pt[0].name, 'WWE SmackDown · 4 dez');
+    assert.strictEqual(pt[0].poster, 'https://image.tmdb.org/t/p/w342/a.jpg');
+    assert.strictEqual(pt[1].poster, 'https://image.tmdb.org/t/p/w342/b.jpg');
+    assert.strictEqual(pt[2].name, '🔴 UFC 335');
+    assert.strictEqual(pt[2].releaseInfo, 'Hoje');
+    const today = fv.decorateCatalog([metas[0]], { catalogId: 'wwe_recent', language: 'en', today: '2026-12-04' });
+    assert.strictEqual(today[0].name, '🔴 WWE SmackDown · Today');
+    // Fora dos "Últimos 7 dias" o nome não leva a data.
+    assert.strictEqual(fv.decorateCatalog([metas[0]], { catalogId: 'wwe', language: 'pt', today: '2026-12-05' })[0].name, 'WWE SmackDown');
+    assert.deepStrictEqual(fv.tmdbTarget({ id: 'wwrs-ep-1549-28-49' }), { kind: 'tv', id: 1549 });
+    assert.deepStrictEqual(fv.tmdbTarget({ id: 'tt1', moviedb_id: 99 }), { kind: 'movie', id: 99 });
+    assert.strictEqual(fv.bestLogo([{ file_path: '/x.png', iso_639_1: 'de' }, { file_path: '/en.png', iso_639_1: 'en' }], 'pt'), '/en.png');
+    const withLogo = await fv.withLogo(JSON.stringify({ meta: { id: 'wwrs-tv-5' } }), {
+      language: 'pt-PT',
+      key: 'k',
+      fetchImpl: async () => ({ ok: true, json: async () => ({ images: { logos: [] }, production_companies: [{ logo_path: '/wwe.svg' }] }) }),
+    });
+    assert.strictEqual(JSON.parse(withLogo).meta.logo, 'https://image.tmdb.org/t/p/w500/wwe.png');
+  });
+
+  await test('a ordem das filas escolhida muda o ecrã inicial', async () => {
+    // Um catálogo de luta marcado para o início, para ter fila no ecrã inicial.
+    const token = require('../modules/wrestling/lib/catalogs').defaultTokens()[0];
+    const m = await json(`/${enc({ l: 'pt', e: { p: 'pt' }, w: { h: [token] }, r: ['tmdb:top10', 'wrestling', 'epocas'] })}/manifest.json`);
+    const ids = m.catalogs.map((c) => c.id);
+    // O Top 10 tem duas filas (filmes e séries); logo a seguir vem o Desporto de Luta.
+    const afterTop = ids.findIndex((id) => !id.startsWith('tmdbcat-top10'));
+    assert.ok(afterTop > 0 && ids.slice(0, afterTop).every((id) => id.startsWith('tmdbcat-top10')), ids.join());
+    assert.ok(ids[afterTop].startsWith('fight_'), ids[afterTop]);
+    assert.ok(ids.indexOf('especial-epoca') < ids.findIndex((id) => id.startsWith('tmdbcat-novidades')));
+    // Uma chave desconhecida é ignorada sem estragar nada.
+    const bad = await json(`/${enc({ l: 'pt', e: { p: 'pt' }, r: ['xpto'] })}/manifest.json`);
+    assert.strictEqual(bad.catalogs[0].id, 'especial-epoca');
+  });
+
   await test('nenhum nome de catálogo diz de onde vêm os dados', async () => {
     const withKey = await json(`/${enc({ l: 'pt', k: 'chave-de-teste' })}/manifest.json`);
     const names = withKey.catalogs.map((c) => c.name).join(' | ');
@@ -75,8 +118,11 @@ const catUrl = (cfg, c, extra) =>
 
   await test('catálogo da Especial da Época', async () => {
     const c = manifest.catalogs.find((x) => x.id === 'especial-epoca');
+    // Fila do início: 10 títulos do dia; a página seguinte traz o resto.
     const { metas } = await json(catUrl(ALL, c));
-    assert.ok(metas.length > 50 && metas.every((m) => m.id.startsWith('tt')));
+    assert.ok(metas.length === 10 && metas.every((m) => m.id.startsWith('tt')));
+    const next = await json(catUrl(ALL, c, 'skip=10'));
+    assert.ok(next.metas.length > 50 && !next.metas.some((m) => metas.some((x) => x.id === m.id)));
   });
 
   await test('catálogo de uma saga', async () => {
@@ -194,6 +240,16 @@ const catUrl = (cfg, c, extra) =>
       assert.ok(s.videos.length > 700);
     });
   }
+
+  await test('catálogos novos: ligados sozinhos em links antigos, respeitados em links novos', async () => {
+    const old = await json(`/${enc({ l: 'pt', t: { c: ['popular'] } })}/manifest.json`);
+    const ids = old.catalogs.map((c) => c.id);
+    assert.ok(ids.includes('tmdbcat-top10') && ids.includes('tmdbcat-novidades') && ids.includes('tmdbcat-popular'));
+    assert.ok(!ids.includes('tmdbcat-tendencias'), 'os antigos desmarcados continuam desligados');
+    const kinds = require('../lib/tmdb-catalogs').KINDS;
+    const fresh = await json(`/${enc({ l: 'pt', t: { c: ['top10'], k: kinds } })}/manifest.json`);
+    assert.deepStrictEqual([...new Set(fresh.catalogs.filter((c) => c.id.startsWith('tmdbcat-')).map((c) => c.id))], ['tmdbcat-top10']);
+  });
 
   await test('Sagas com nomes e posters do TMDB', async () => {
     const cfg = enc({ l: 'pt' });

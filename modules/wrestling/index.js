@@ -424,6 +424,19 @@ function orderUfcEvents(list) {
 
 const NUMBERED_UFC = /^UFC\s+\d+(?:\.\d+)?(?![\d.])/i;
 
+const UFC_RECENT_SIZE = 7;
+
+// "ufcrecent": os 7 eventos UFC mais recentes ja realizados (numerados e Fight Night), do mais
+// recente para o mais antigo. Sempre os mesmos 7: as paginas seguintes vem vazias.
+async function ufcRecentCatalog(def, extra, originBase, client) {
+  if (Number(extra.skip) > 0) return [];
+  const past = orderUfcEvents(await store.ufcEvents(client)).filter((event) => !metaBuilder.isUpcoming(event));
+  return past.slice(0, UFC_RECENT_SIZE).map((event) => {
+    const item = { ...event, kind: 'movie', promoKey: 'ufc' };
+    return withFallbackPoster(metaBuilder.preview(item, 'ufc'), originBase, item, 'ufc', metaBuilder.ptDate(event.date));
+  });
+}
+
 // "ufc": so eventos numerados (UFC 330: ...), os que costumam ter streams.
 // "ufcfn": Fight Night, UFC on ESPN/ABC e restantes.
 async function ufcCatalog(def, extra, originBase, client) {
@@ -516,6 +529,7 @@ async function handleCatalog(type, id, extra, originBase, client) {
   if (def.kind === 'promo') return { metas: await promoCatalog(def, filters, originBase, client) };
   if (def.kind === 'recent') return { metas: await recentCatalog(def, filters, originBase, client) };
   if (def.kind === 'ufc' || def.kind === 'ufcfn') return { metas: await ufcCatalog(def, filters, originBase, client) };
+  if (def.kind === 'ufcrecent') return { metas: await ufcRecentCatalog(def, filters, originBase, client) };
   if (def.kind === 'top') return { metas: await topCatalog(def, filters, originBase, client) };
   if (def.kind === 'years') return { metas: await yearCatalog(def, filters, originBase, client) };
   return { metas: [] };
