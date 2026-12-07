@@ -155,7 +155,7 @@ const catUrl = (cfg, c, extra) =>
   });
 
   await test('só a Especial da Época ligada', async () => {
-    const m = await json(`/${enc({ l: 'pt', m: ['epocas'], e: { p: 'pt' } })}/manifest.json`);
+    const m = await json(`/${enc({ l: 'pt', m: ['epocas'], mk: hub.MODULES, e: { p: 'pt' } })}/manifest.json`);
     assert.ok(m.catalogs.every((c) => ['especial-epoca', 'epocas'].includes(c.id)));
     // Catálogos e fichas de filmes e séries, sem streams (só o Desporto de Luta os tem).
     assert.deepStrictEqual(m.resources.map((r) => (typeof r === 'string' ? r : r.name)), ['catalog', 'meta']);
@@ -355,6 +355,39 @@ const catUrl = (cfg, c, extra) =>
       const { metas } = await json(`/${cfg}/catalog/${encodeURIComponent(notHome.type)}/${notHome.id}/genre=Todos.json`);
       assert.ok(Array.isArray(metas), `${layout}: "Todos" responde`);
     }
+  });
+
+  await test('Documentários: separador próprio com filmes e séries, "Todos os géneros" em primeiro', async () => {
+    const m = await json(`/${enc({ l: 'pt' })}/manifest.json`);
+    const docs = m.catalogs.filter((c) => c.type === 'Documentários');
+    assert.deepStrictEqual(docs.map((c) => c.id).sort(), ['docs-filmes', 'docs-series']);
+    for (const c of docs) {
+      const g = c.extra.find((e) => e.name === 'genre');
+      assert.ok(g.isRequired && g.options[0] === 'Todos os géneros', c.id);
+      assert.ok(g.options.includes('2.ª Guerra Mundial') && g.options.includes('Guerra do Vietname'), c.id);
+    }
+    assert.ok(!homeRows(m).some((c) => c.type === 'Documentários'), 'não vai para o ecrã inicial');
+    const en = await json(`/${enc({ l: 'en' })}/manifest.json`);
+    assert.ok(en.catalogs.some((c) => c.type === 'Documentaries' && c.extra[0].options[0] === 'All genres'));
+    const off = await json(`/${enc({ l: 'pt', m: ['tmdb'], mk: ['epocas', 'tmdb', 'sagas', 'wrestling', 'docs'] })}/manifest.json`);
+    assert.ok(!off.catalogs.some((c) => c.type === 'Documentários'), 'desligado quando desmarcado');
+    const old = await json(`/${enc({ l: 'pt', m: ['tmdb'] })}/manifest.json`);
+    assert.ok(old.catalogs.some((c) => c.type === 'Documentários'), 'ligado sozinho em links antigos');
+    const { metas } = await json(`/${enc({ l: 'pt' })}/catalog/${encodeURIComponent('Documentários')}/docs-filmes/genre=${encodeURIComponent('Todos os géneros')}.json`);
+    assert.ok(Array.isArray(metas));
+  });
+
+  await test('Ordem dos separadores no Descobrir (dt) sem mexer no ecrã inicial', async () => {
+    const tabs = (m) => [...new Set(m.catalogs.map((c) => c.type))];
+    const def = await json(`/${enc({ l: 'pt' })}/manifest.json`);
+    assert.deepStrictEqual(tabs(def).slice(0, 2), ['movie', 'series']);
+    assert.strictEqual(def.catalogs[0].id, 'tmdbcat-completo');
+    const cfg = enc({ l: 'pt', dt: ['docs', 'fight', 'sagas'] });
+    const m = await json(`/${cfg}/manifest.json`);
+    assert.deepStrictEqual(tabs(m).slice(0, 4), ['Documentários', 'Desporto de Luta', 'Sagas e Coleções', 'movie']);
+    assert.deepStrictEqual(homeRows(m).map((c) => c.id), homeRows(def).map((c) => c.id));
+    const bad = await json(`/${enc({ l: 'pt', dt: ['xpto', 'series'] })}/manifest.json`);
+    assert.strictEqual(tabs(bad)[0], 'series');
   });
 
   console.log(failed ? `\n${failed} teste(s) falharam.` : '\nTudo ok.');

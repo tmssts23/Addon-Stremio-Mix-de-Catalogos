@@ -15,16 +15,21 @@ const engine = require('./lib/engine');
 const { renderHubPage } = require('./lib/hub-page');
 const { LOGO_SVG } = require('./lib/pages');
 
-const sagas = require('./modules/sagas');
-const wrestling = require('./modules/wrestling');
+let sagas = require('./modules/sagas');
+let wrestling = require('./modules/wrestling');
 const fightVisual = require('./lib/fight-visual');
-const wrestlingCatalogs = require('./modules/wrestling/lib/catalogs');
-const sagaViews = require('./modules/sagas/lib/views');
+const docsCatalogs = require('./lib/docs-catalogs');
+let wrestlingCatalogs = require('./modules/wrestling/lib/catalogs');
+let sagaViews = require('./modules/sagas/lib/views');
 
 // Sobe sozinha sempre que o código muda (tools/version.js, antes de start/test/deploy).
 const VERSION = require('./version.json').version;
 const ADDON_NAME = 'Mix de Catálogos';
-const MODULES = ['epocas', 'tmdb', 'sagas', 'wrestling'];
+const MODULES = ['epocas', 'tmdb', 'sagas', 'wrestling', 'docs'];
+// Módulos que existiam antes de os links guardarem `mk`: os mais recentes ficam ligados sozinhos nos links antigos.
+const FIRST_MODULES = ['epocas', 'tmdb', 'sagas', 'wrestling'];
+// Separadores do Descobrir que se podem ordenar (ordem por defeito).
+const DISCOVER_KEYS = ['movie', 'series', 'sagas', 'animacao', 'fight', 'docs'];
 const AGES = [0, 6, 12, 16];
 // Os catálogos TMDB da primeira versão (os links gerados nessa altura não guardavam esta lista).
 const FIRST_TMDB_KINDS = ['popular', 'tendencias', 'top', 'ano', 'lingua'];
@@ -61,6 +66,8 @@ const CORS = {
 //   w  { c catálogos de wrestling, l "fight" (separador próprio) | "classic" (Filmes e Séries),
 //        h catálogos de wrestling também no ecrã inicial, d 0 = sem a fila de Destaques }
 //   r  ordem das filas do ecrã inicial: chaves de rowKey() ("epocas", "tmdb:top10", "sagas", "wrestling")
+//   dt ordem dos separadores do Descobrir: chaves de DISCOVER_KEYS
+//   mk módulos que existiam quando o link foi gerado (os que vierem depois ficam ligados sozinhos)
 function defaultConfig() {
   return {
     l: 'pt',
@@ -72,6 +79,7 @@ function defaultConfig() {
     s: { h: [] },
     w: { c: wrestlingCatalogs.defaultTokens(), l: 'fight', h: [] },
     r: [],
+    dt: [],
   };
 }
 
@@ -97,7 +105,10 @@ function decodeConfig(raw, acceptLanguage) {
     if (LANGS.includes(json.l)) config.l = json.l;
     if (typeof json.k === 'string') config.k = json.k.trim();
     if (AGES.includes(Number(json.a))) config.a = Number(json.a);
-    if (Array.isArray(json.m)) config.m = MODULES.filter((m) => json.m.includes(m));
+    if (Array.isArray(json.m)) {
+      const known = Array.isArray(json.mk) ? json.mk : FIRST_MODULES;
+      config.m = MODULES.filter((m) => json.m.includes(m) || !known.includes(m));
+    }
     if (json.e && typeof json.e === 'object') config.e = { ...config.e, ...json.e };
     // Configurações antigas: "Modo Família" = até 12 anos.
     if (!config.a && json.e && json.e.f) config.a = 12;
@@ -109,6 +120,7 @@ function decodeConfig(raw, acceptLanguage) {
     }
     if (json.s && Array.isArray(json.s.h)) config.s.h = json.s.h.map(String);
     if (Array.isArray(json.r)) config.r = json.r.map(String).slice(0, 50);
+    if (Array.isArray(json.dt)) config.dt = json.dt.map(String).filter((k) => DISCOVER_KEYS.includes(k));
     if (json.w && typeof json.w === 'object') {
       config.w = { ...config.w, ...json.w };
       // Catálogos de luta que apareceram depois de o link ser gerado: ficam ligados sozinhos (se forem
@@ -272,6 +284,38 @@ function orderRows(rows, order) {
   return [...rows].sort((a, b) => rank(a.key) - rank(b.key) || a.index - b.index).map((r) => r.c);
 }
 
+// ---- Ordem dos separadores do Descobrir ----
+// O Nuvio mostra os separadores (Filmes, Séries, Sagas…) pela ordem em que aparece o primeiro catálogo de
+// cada um no manifest. Por isso, à frente de tudo vai um catálogo de cada separador, pela ordem escolhida:
+// um dos que só aparecem no Descobrir (filtro obrigatório), para não mexer nas filas do ecrã inicial. Nos
+// Filmes e nas Séries é o Catálogo Completo, que assim também é o primeiro dentro deles.
+function discoverType(key, defs, config) {
+  if (key === 'movie' || key === 'series') return key;
+  const byId = (id) => [...defs.values()].find((c) => c.id === id);
+  if (key === 'sagas') return (byId('sagas_search') || {}).type;
+  if (key === 'animacao') return (byId('animacao_search') || {}).type;
+  if (key === 'fight') return config.w.l === 'classic' ? null : fightName(config.l);
+  if (key === 'docs') return docsCatalogs.docsName(config.l);
+  return null;
+}
+function discoverOnly(c) {
+  const extra = c.extra || [];
+  const genre = extra.find((e) => e.name === 'genre');
+  return Boolean(genre && genre.isRequired && (genre.options || []).length) && !extra.some((e) => e.name !== 'genre' && e.isRequired);
+}
+function withDiscoverOrder(catalogs, defs, config) {
+  const order = [...new Set([...(config.dt || []), ...DISCOVER_KEYS])];
+  const anchors = [];
+  for (const key of order) {
+    const type = discoverType(key, defs, config);
+    if (!type) continue;
+    const own = catalogs.filter((c) => c.type === type && discoverOnly(c) && !anchors.includes(c));
+    const anchor = own.find((c) => c.id === FULL_CATALOG_ID) || own[0];
+    if (anchor) anchors.push(anchor);
+  }
+  return [...anchors, ...catalogs.filter((c) => !anchors.includes(c))];
+}
+
 // ---- Manifest ----
 // Guarda-se em memória: o manifest e o mapa "catálogo -> módulo" só mudam com a configuração.
 const BUILD_CACHE = new Map();
@@ -333,6 +377,7 @@ function build(rawConfig, config, origin) {
     wrestlingManifest = { ...wrestlingManifest, types: wrestlingManifest.types.map(rename) };
     if (highlightsOn(config)) add('highlights', [{ id: HIGHLIGHTS_ID, type: config.w.l === 'classic' ? 'movie' : fightName(config.l), name: highlightsName(config.l), extra: [] }]);
   }
+  if (on(config, 'docs')) add('docs', docsCatalogs.catalogs(config.l));
 
   // Fichas: de todos os filmes e séries "tt…" (TMDB e, se faltar, Cinemeta) e dos eventos de luta.
   // Streams: só os do Desporto de Luta.
@@ -349,13 +394,7 @@ function build(rawConfig, config, origin) {
     resources,
     types: [...new Set([...(types.length ? types : ['movie', 'series']), 'movie', 'series'])],
     idPrefixes: metaPrefixes,
-    // O Catálogo Completo vai à frente: é o primeiro no Descobrir dos filmes e das séries. Não mexe no
-    // ecrã inicial, porque tem filtro obrigatório (não é fila do início).
-    catalogs: [
-      ...discoverCatalogs.filter((c) => c.id === FULL_CATALOG_ID),
-      ...orderRows(homeCatalogs, config.r),
-      ...discoverCatalogs.filter((c) => c.id !== FULL_CATALOG_ID),
-    ],
+    catalogs: withDiscoverOrder([...orderRows(homeCatalogs, config.r), ...discoverCatalogs], defs, config),
     behaviorHints: { configurable: true, configurationRequired: false },
   };
   const result = { manifest: JSON.stringify(manifest), owner, defs };
@@ -384,6 +423,38 @@ try {
   SAGAS_TMDB = require('./data/sagas-tmdb.json');
 } catch {
   // Ainda não gerado: as sagas ficam com os nomes e posters do módulo.
+}
+require('./lib/live-data').watchJson(require('path').join(__dirname, 'data', 'sagas-tmdb.json'), (data) => {
+  SAGAS_TMDB = data;
+});
+
+// Sagas e Desporto de Luta: quando a atualização grava dados novos nos módulos, o servidor volta a
+// carregá-los (sem reiniciar) e refaz os manifests.
+{
+  const live = require('./lib/live-data');
+  const path = require('path');
+  const dataFiles = (mod) => {
+    const dir = path.join(__dirname, 'modules', mod, 'data');
+    try {
+      return require('fs').readdirSync(dir).map((f) => path.join(dir, f));
+    } catch {
+      return [];
+    }
+  };
+  live.watchFiles(dataFiles('sagas'), () => {
+    sagas = live.reloadModule(path.join(__dirname, 'modules', 'sagas'));
+    sagaViews = require('./modules/sagas/lib/views');
+    BUILD_CACHE.clear();
+    console.log('[dados] Sagas e Coleções recarregadas');
+  });
+  live.watchFiles(dataFiles('wrestling'), () => {
+    wrestling = live.reloadModule(path.join(__dirname, 'modules', 'wrestling'));
+    wrestlingCatalogs = require('./modules/wrestling/lib/catalogs');
+    BUILD_CACHE.clear();
+    console.log('[dados] Desporto de Luta recarregado');
+  });
+  // Épocas: as listas novas também mudam os filtros do manifest.
+  live.watchFiles([path.join(__dirname, 'data', 'pools.json')], () => BUILD_CACHE.clear());
 }
 const TMDB_IMG = 'https://image.tmdb.org/t/p/w342';
 
@@ -509,7 +580,7 @@ async function requestHandler(req, res) {
   const first = segments[0] || '';
 
   if (!first || first === 'configure') {
-    const html = renderHubPage({ origin, config, hasConfig: Boolean(rawConfig), acceptLanguage: req.headers['accept-language'], formatDate: epocas.formatDate, engine, fightName, rowKeys: ROW_KEYS });
+    const html = renderHubPage({ origin, config, hasConfig: Boolean(rawConfig), acceptLanguage: req.headers['accept-language'], formatDate: epocas.formatDate, engine, fightName, rowKeys: ROW_KEYS, discoverKeys: DISCOVER_KEYS, modules: MODULES });
     return send(res, 200, html, 'text/html; charset=utf-8', 0);
   }
 
@@ -522,7 +593,7 @@ async function requestHandler(req, res) {
     const type = decodeURIComponent(segments[1]);
     const id = decodeURIComponent(segments[2].replace(/\.json$/, ''));
     const built = build(rawConfig, config, origin);
-    const key = `${isFightName(type) ? fightName(config.l) : type}|${id}`;
+    const key = `${isFightName(type) ? fightName(config.l) : docsCatalogs.isDocsName(type) ? docsCatalogs.docsName(config.l) : type}|${id}`;
     const mod = built.owner.get(key);
     if (!mod) return notFound(res);
     const extra = segments.length === 4 ? parseExtra(segments[3].replace(/\.json$/, '')) : {};
@@ -542,6 +613,11 @@ async function requestHandler(req, res) {
     }
     // A rotação diária muda à meia-noite do país: a cache das respostas não passa dessa hora.
     const untilMidnight = Math.min(3 * 3600, secondsToMidnight(engine.getCountry(config.e.p || 'mundo').tz));
+    if (mod === 'docs') {
+      // Do TMDB na hora (3 horas de cache): o que o TMDB acrescenta aparece sozinho.
+      const metas = await docsCatalogs.catalogMetas(id, extra, tmdbContext(config));
+      return send(res, 200, JSON.stringify({ metas, cacheMaxAge: 10800 }), 'application/json; charset=utf-8', 10800);
+    }
     if (mod === 'tmdb') {
       const metas = await tmdbCatalogs.catalogMetas(id, type, extra, tmdbContext(config));
       return send(res, 200, JSON.stringify({ metas, cacheMaxAge: untilMidnight }), 'application/json; charset=utf-8', untilMidnight);
@@ -625,4 +701,4 @@ async function requestHandler(req, res) {
   return notFound(res);
 }
 
-module.exports = { requestHandler, decodeConfig, moduleConfig, defaultConfig, build, MODULES, FIGHT_NAMES, ROW_KEYS, HIGHLIGHTS_KEY };
+module.exports = { requestHandler, decodeConfig, moduleConfig, defaultConfig, build, MODULES, FIGHT_NAMES, ROW_KEYS, HIGHLIGHTS_KEY, DISCOVER_KEYS };

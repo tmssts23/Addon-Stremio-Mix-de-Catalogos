@@ -199,22 +199,37 @@ function certAge(country, cert) {
 }
 const REGIONS = [...new Set(Object.values(COUNTRIES).map((c) => c.region).filter(Boolean))];
 
-// Filmes e séries do TMDB com alguma das palavras-chave (até 5 páginas de cada tipo, os mais populares),
-// já com o ID IMDb.
+// Categorias procuradas uma a uma em cada época (géneros do TMDB). Sem isto, os 100 mais populares de uma
+// época eram quase só comédias e filmes de família, e categorias como ação ou terror ficavam curtas.
+const KEYWORD_GENRES = {
+  movie: [28, 12, 16, 35, 80, 18, 10751, 14, 878, 36, 27, 10402, 9648, 10749, 53, 10752, 37],
+  tv: [10759, 16, 35, 80, 18, 10751, 10762, 9648, 10765, 10768, 37],
+};
+const GENRE_PAGES = 2; // até 40 por categoria
+const GENRE_MIN_VOTES = { movie: 30, tv: 10 }; // sem títulos quase desconhecidos
+
+// Filmes e séries do TMDB com alguma das palavras-chave, já com o ID IMDb: os mais populares (até 5
+// páginas de cada tipo) e, a seguir, os mais populares de cada categoria.
 async function tmdbKeywordTitles(keywords) {
   const auth = TMDB_KEY.length > 40 ? { Authorization: `Bearer ${TMDB_KEY}` } : {};
   const key = auth.Authorization ? '' : `api_key=${TMDB_KEY}&`;
   const out = [];
   for (const [media, type] of [['movie', 'movie'], ['tv', 'series']]) {
     const tmdbIds = [];
+    const base = `${TMDB}/discover/${media}?${key}with_keywords=${keywords.join('|')}&sort_by=popularity.desc&include_adult=false`;
     for (let page = 1; page <= 5; page++) {
-      const data = await getJson(
-        `${TMDB}/discover/${media}?${key}with_keywords=${keywords.join('|')}&sort_by=popularity.desc&vote_count.gte=${media === 'tv' ? 3 : 10}&include_adult=false&page=${page}`,
-        auth,
-      );
+      const data = await getJson(`${base}&vote_count.gte=${media === 'tv' ? 3 : 10}&page=${page}`, auth);
       if (!data) break;
       tmdbIds.push(...(data.results || []).map((r) => r.id));
       if (page >= (data.total_pages || 1)) break;
+    }
+    for (const genre of KEYWORD_GENRES[media]) {
+      for (let page = 1; page <= GENRE_PAGES; page++) {
+        const data = await getJson(`${base}&with_genres=${genre}&vote_count.gte=${GENRE_MIN_VOTES[media]}&page=${page}`, auth);
+        if (!data) break;
+        for (const r of data.results || []) if (!tmdbIds.includes(r.id)) tmdbIds.push(r.id);
+        if (page >= (data.total_pages || 1)) break;
+      }
     }
     const imdb = await pool(tmdbIds, 10, async (id) => {
       const ext = await getJson(`${TMDB}/${media}/${id}/external_ids?${key}`.replace(/[?&]$/, ''), auth);
