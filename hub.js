@@ -424,13 +424,16 @@ try {
 } catch {
   // Ainda não gerado: as sagas ficam com os nomes e posters do módulo.
 }
-require('./lib/live-data').watchJson(require('path').join(__dirname, 'data', 'sagas-tmdb.json'), (data) => {
-  SAGAS_TMDB = data;
-});
+// Só no servidor Node: no Cloudflare não há __dirname nem ficheiros (os dados vão dentro do addon).
+if (require('./lib/live-data').active) {
+  require('./lib/live-data').watchJson(require('path').join(__dirname, 'data', 'sagas-tmdb.json'), (data) => {
+    SAGAS_TMDB = data;
+  });
+}
 
 // Sagas e Desporto de Luta: quando a atualização grava dados novos nos módulos, o servidor volta a
-// carregá-los (sem reiniciar) e refaz os manifests.
-{
+// carregá-los (sem reiniciar) e refaz os manifests. Só no servidor Node.
+if (require('./lib/live-data').active) {
   const live = require('./lib/live-data');
   const path = require('path');
   const dataFiles = (mod) => {
