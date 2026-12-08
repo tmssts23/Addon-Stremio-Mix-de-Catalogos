@@ -421,14 +421,14 @@ const catUrl = (cfg, c, extra) =>
     const docsOff = await json(`/${enc({ l: 'pt', m: ['tmdb'], mk: hub.MODULES })}/manifest.json`);
     assert.ok(opts(docsOff).includes('Documentário'), 'sem o separador, a categoria volta');
     const docs = withDocs.catalogs.find((c) => c.id === 'docs-series');
-    assert.ok(docs.extra[0].options.includes('Polícia e Patrulhas'));
+    assert.ok(docs.extra[0].options.includes('Serviços de Emergência'));
   });
 
   await test('faixa etária: temas dos Documentários e títulos das Sagas', async () => {
     const topics = async (a) => (await json(`/${enc({ l: 'pt', a })}/manifest.json`)).catalogs.find((c) => c.id === 'docs-filmes').extra[0].options;
     assert.ok((await topics(0)).includes('Crime Real'));
     const twelve = await topics(12);
-    assert.ok(!twelve.includes('Crime Real') && !twelve.includes('Polícia e Patrulhas') && twelve.includes('2.ª Guerra Mundial'));
+    assert.ok(!twelve.includes('Crime Real') && !twelve.includes('Serviços de Emergência') && twelve.includes('2.ª Guerra Mundial'));
     const six = await topics(6);
     assert.deepStrictEqual(six.slice(1), ['Espaço e Universo', 'Natureza e Animais', 'Dinossauros', 'Ciência e Tecnologia', 'Aviação', 'Arte']);
     const marvel = async (a) => {
@@ -443,8 +443,8 @@ const catUrl = (cfg, c, extra) =>
     assert.strictEqual(new Set(kids.map((m) => m.id)).size, kids.length, 'sem repetidos');
   });
 
-  await test('Documentários › Séries › Polícia e Patrulhas: todas as Live PD e séries semelhantes', async () => {
-    const url = (skip) => `/${enc({ l: 'pt' })}/catalog/${encodeURIComponent('Documentários')}/docs-series/genre=${encodeURIComponent('Polícia e Patrulhas')}${skip ? `&skip=${skip}` : ''}.json`;
+  await test('Documentários › Séries › Serviços de Emergência: Live PD, bombeiros e hospitais (e o nome antigo ainda funciona)', async () => {
+    const url = (skip) => `/${enc({ l: 'pt' })}/catalog/${encodeURIComponent('Documentários')}/docs-series/genre=${encodeURIComponent('Serviços de Emergência')}${skip ? `&skip=${skip}` : ''}.json`;
     const all = [];
     for (let skip = 0; skip < 1000; ) {
       const { metas } = await json(url(skip));
@@ -455,7 +455,10 @@ const catUrl = (cfg, c, extra) =>
     const ids = new Set(all.map((m) => m.id));
     assert.strictEqual(ids.size, all.length, 'sem repetidos');
     assert.ok(ids.has('tt6225166'), 'Live PD');
-    assert.ok(all.length >= 50, `${all.length} séries`);
+    assert.ok(all.length >= 100, `${all.length} séries`);
+    // O nome antigo (links e apps com o manifest antigo) dá a mesma lista.
+    const old = await json(`/${enc({ l: 'pt' })}/catalog/${encodeURIComponent('Documentários')}/docs-series/genre=${encodeURIComponent('Polícia e Patrulhas')}.json`);
+    assert.deepStrictEqual(old.metas.map((m) => m.id), all.slice(0, old.metas.length).map((m) => m.id));
   });
 
   await test('TMDB em baixo: erro temporário sem cache (não uma lista vazia, que a app dava por acabada)', async () => {
