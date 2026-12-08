@@ -390,6 +390,30 @@ const catUrl = (cfg, c, extra) =>
     assert.strictEqual(tabs(bad)[0], 'series');
   });
 
+  await test('faixa etária: Desporto de Luta sem UFC até 12 e escondido até 6', async () => {
+    const ids = async (a) => (await json(`/${enc({ l: 'pt', a })}/manifest.json`)).catalogs.map((c) => c.id);
+    const all = await ids(0);
+    assert.ok(all.some((id) => /ufc/.test(id)));
+    const twelve = await ids(12);
+    assert.ok(twelve.some((id) => id.startsWith('fight_')) && !twelve.some((id) => /ufc/.test(id)));
+    const six = await ids(6);
+    assert.ok(!six.some((id) => id.startsWith('fight')), 'sem luta até 6');
+  });
+
+  await test('Sagas traduzidas em espanhol e alemão (e o pedido ao módulo continua a funcionar)', async () => {
+    for (const [l, type, all, movies] of [['es', 'Sagas y Colecciones', 'Todos', 'Películas'], ['de', 'Sagas & Sammlungen', 'Alle', 'Filme']]) {
+      const cfg = enc({ l });
+      const m = await json(`/${cfg}/manifest.json`);
+      const c = m.catalogs.find((x) => x.id === 'saga_marvel');
+      assert.strictEqual(c.type, type, l);
+      const g = c.extra.find((e) => e.name === 'genre');
+      assert.strictEqual(g.options[0], all, l);
+      assert.ok(g.options.includes(movies), l);
+      const { metas } = await json(`/${cfg}/catalog/${encodeURIComponent(type)}/saga_marvel/genre=${encodeURIComponent(movies)}.json`);
+      assert.ok(metas.length > 0, `${l}: vista traduzida responde`);
+    }
+  });
+
   console.log(failed ? `\n${failed} teste(s) falharam.` : '\nTudo ok.');
   process.exit(failed ? 1 : 0);
 })();

@@ -1,6 +1,8 @@
 # Cloudflare Workers — https://developers.cloudflare.com/workers/wrangler/configuration/
 # "name" define o endereço: https://<name>.<a-tua-conta>.workers.dev
-name = "mix-de-catalogos"
+# É o nome que a ligação da Cloudflare ao GitHub (Workers Builds) usa: com outro nome, o deploy avisava
+# e podia haver dois workers diferentes, um deles desatualizado.
+name = "addon-stremio-mix-de-catalogos"
 main = "worker.mjs"
 compatibility_date = "2025-09-15"
 # Módulos do Node usados pelo addon e pelo módulo de wrestling (Buffer, crypto, process.env).

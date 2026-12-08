@@ -174,6 +174,37 @@ function tmdbContext(config) {
 
 // Põe a opção "Todos" (se existir) em primeiro lugar no filtro de um catálogo: assim fica escolhida
 // por defeito no Descobrir. Usado nas Sagas, onde vinha depois dos universos.
+// Sagas em espanhol, francês, italiano e alemão: o módulo só fala português e inglês. O hub traduz os
+// separadores e as vistas comuns e, ao pedir ao módulo, volta a pô-los em inglês.
+const SAGA_WORDS = {
+  'Sagas & Collections': { es: 'Sagas y Colecciones', fr: 'Sagas et Collections', it: 'Saghe e Collezioni', de: 'Sagas & Sammlungen' },
+  'Animated Sagas & Collections': { es: 'Animación – Sagas y Colecciones', fr: 'Animation – Sagas et Collections', it: 'Animazione – Saghe e Collezioni', de: 'Animation – Sagas & Sammlungen' },
+  Default: { es: 'Predeterminada', fr: 'Par défaut', it: 'Predefinita', de: 'Standard' },
+  All: { es: 'Todos', fr: 'Tous', it: 'Tutti', de: 'Alle' },
+  'Chronological order': { es: 'Orden cronológico', fr: 'Ordre chronologique', it: 'Ordine cronologico', de: 'Chronologische Reihenfolge' },
+  Movies: { es: 'Películas', fr: 'Films', it: 'Film', de: 'Filme' },
+  Series: { es: 'Series', fr: 'Séries', it: 'Serie', de: 'Serien' },
+  'Upcoming releases': { es: 'Próximos estrenos', fr: 'Prochaines sorties', it: 'Prossime uscite', de: 'Demnächst' },
+};
+const sagaTranslated = (lang) => ['es', 'fr', 'it', 'de'].includes(lang);
+const sagaWord = (text, lang) => (sagaTranslated(lang) && SAGA_WORDS[text] ? SAGA_WORDS[text][lang] : text);
+const sagaEnglish = (text, lang) => {
+  if (!sagaTranslated(lang)) return text;
+  const found = Object.entries(SAGA_WORDS).find(([, t]) => t[lang] === text);
+  return found ? found[0] : text;
+};
+function localizeSaga(c, lang) {
+  if (!sagaTranslated(lang)) return c;
+  const tr = (s) => sagaWord(s, lang);
+  return {
+    ...c,
+    type: tr(c.type),
+    name: tr(c.name),
+    ...(c.genres ? { genres: c.genres.map(tr) } : {}),
+    extra: (c.extra || []).map((e) => (e.options ? { ...e, options: e.options.map(tr) } : e)),
+  };
+}
+
 function allFirst(catalog, allLabel) {
   const move = (list) => (Array.isArray(list) && list.includes(allLabel) ? [allLabel, ...list.filter((o) => o !== allLabel)] : list);
   return {
@@ -216,11 +247,15 @@ const HIGHLIGHTS_ID = 'fight-destaques';
 const HIGHLIGHTS_SIZE = 7;
 const HIGHLIGHTS_NAMES = { pt: 'Destaques', en: 'Highlights', es: 'Destacados', fr: 'À la une', it: 'In evidenza', de: 'Highlights' };
 const highlightsName = (lang) => `${fightName(lang)} · ${HIGHLIGHTS_NAMES[lang] || HIGHLIGHTS_NAMES.en}`;
-const highlightsOn = (config) => on(config, 'wrestling') && Number(config.w.d) !== 0;
+// Faixa etária no Desporto de Luta: até 6 anos não aparece; até 12, sem o UFC (combates reais).
+const fightAllowed = (config) => !(config.a && config.a <= 6);
+const ufcAllowed = (config) => !(config.a && config.a <= 12);
+const highlightsOn = (config) => on(config, 'wrestling') && fightAllowed(config) && Number(config.w.d) !== 0;
 const promoOf = (def) => def.promo || (String(def.id).startsWith('ufc') ? 'ufc' : null);
 // Catálogos "últimos dias" de onde vêm os destaques: os das promoções que a pessoa tem ligadas.
 function highlightSources(config) {
   const promos = new Set(wrestlingCatalogs.CATALOGS.filter((c) => config.w.c.includes(c.token)).map(promoOf).filter(Boolean));
+  if (!ufcAllowed(config)) promos.delete('ufc');
   return wrestlingCatalogs.CATALOGS.filter((c) => (c.kind === 'recent' || c.kind === 'ufcrecent') && promos.has(promoOf(c))).map((c) => c.id);
 }
 const HIGHLIGHTS_CACHE = new Map();
@@ -367,13 +402,14 @@ function build(rawConfig, config, origin) {
   if (on(config, 'sagas')) {
     const raw = moduleConfig(config, 'sagas');
     const lang = config.l === 'pt' ? 'pt' : 'en';
-    add('sagas', sagas.getManifest(sagas.parseConfig(raw), lang, origin).catalogs.map((c) => allFirst(c, sagaViews.viewLabel('all', lang))));
+    add('sagas', sagas.getManifest(sagas.parseConfig(raw), lang, origin).catalogs.map((c) => localizeSaga(allFirst(c, sagaViews.viewLabel('all', lang)), config.l)));
   }
-  if (on(config, 'wrestling')) {
+  if (on(config, 'wrestling') && fightAllowed(config)) {
     wrestlingManifest = wrestling.getManifest(origin, wrestlingCatalogs.parseConfig(moduleConfig(config, 'wrestling')));
     const rename = (type) => (type === FIGHT_TYPE ? fightName(config.l) : type);
     const home = new Set(Array.isArray(config.w.h) ? config.w.h : []);
-    add('wrestling', wrestlingManifest.catalogs.map((c) => homeRule({ ...c, type: rename(c.type) }, home)));
+    const isUfc = (c) => /(^|_)ufc/.test(String(c.id).replace(/^fight_/, ''));
+    add('wrestling', wrestlingManifest.catalogs.filter((c) => ufcAllowed(config) || !isUfc(c)).map((c) => homeRule({ ...c, type: rename(c.type) }, home)));
     wrestlingManifest = { ...wrestlingManifest, types: wrestlingManifest.types.map(rename) };
     if (highlightsOn(config)) add('highlights', [{ id: HIGHLIGHTS_ID, type: config.w.l === 'classic' ? 'movie' : fightName(config.l), name: highlightsName(config.l), extra: [] }]);
   }
@@ -610,6 +646,15 @@ async function requestHandler(req, res) {
       const genre = (built.defs.get(key).extra || []).find((e) => e.name === 'genre');
       if (genre && genre.options && genre.options.length) {
         extra.genre = genre.options[0];
+        segments[2] = segments[2].replace(/\.json$/, '');
+        segments[3] = `${new URLSearchParams(extra).toString().replace(/\+/g, '%20')}.json`;
+      }
+    }
+    // Sagas noutras línguas: o módulo só conhece os nomes em inglês.
+    if (mod === 'sagas' && sagaTranslated(config.l)) {
+      segments[1] = encodeURIComponent(sagaEnglish(type, config.l));
+      if (extra.genre) {
+        extra.genre = sagaEnglish(extra.genre, config.l);
         segments[2] = segments[2].replace(/\.json$/, '');
         segments[3] = `${new URLSearchParams(extra).toString().replace(/\+/g, '%20')}.json`;
       }
