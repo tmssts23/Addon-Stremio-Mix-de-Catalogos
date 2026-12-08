@@ -169,7 +169,8 @@ function tmdbContext(config) {
   const region = country && TMDB_REGIONS[country] ? TMDB_REGIONS[country].slice(3) : undefined;
   // Dia no fuso do país (a rotação diária das filas do início muda à meia-noite desse país).
   const day = engine.localToday({ country: config.e.p || 'mundo' }).toISOString().slice(0, 10);
-  return { key: tmdbKey(config), language, region, age: config.a, day };
+  // noDocs: com o separador dos Documentários ligado, os documentários saem dos Filmes e das Séries.
+  return { key: tmdbKey(config), language, region, age: config.a, day, noDocs: on(config, 'docs') };
 }
 
 // Põe a opção "Todos" (se existir) em primeiro lugar no filtro de um catálogo: assim fica escolhida
@@ -398,7 +399,7 @@ function build(rawConfig, config, origin) {
     const cfg = epocas.parseConfig(moduleConfig(config, 'epocas'));
     add('epocas', epocas.getManifest(cfg, config.l, origin).catalogs);
   }
-  if (on(config, 'tmdb')) add('tmdb', [...tmdbCatalogs.catalogs(config.t.c, config.l), ...tmdbCatalogs.searchCatalogs(config.l)]);
+  if (on(config, 'tmdb')) add('tmdb', [...tmdbCatalogs.catalogs(config.t.c, config.l, on(config, 'docs')), ...tmdbCatalogs.searchCatalogs(config.l)]);
   if (on(config, 'sagas')) {
     const raw = moduleConfig(config, 'sagas');
     const lang = config.l === 'pt' ? 'pt' : 'en';
@@ -413,7 +414,7 @@ function build(rawConfig, config, origin) {
     wrestlingManifest = { ...wrestlingManifest, types: wrestlingManifest.types.map(rename) };
     if (highlightsOn(config)) add('highlights', [{ id: HIGHLIGHTS_ID, type: config.w.l === 'classic' ? 'movie' : fightName(config.l), name: highlightsName(config.l), extra: [] }]);
   }
-  if (on(config, 'docs')) add('docs', docsCatalogs.catalogs(config.l));
+  if (on(config, 'docs')) add('docs', docsCatalogs.catalogs(config.l, config.a));
 
   // Fichas: de todos os filmes e séries "tt…" (TMDB e, se faltar, Cinemeta) e dos eventos de luta.
   // Streams: só os do Desporto de Luta.
@@ -498,13 +499,55 @@ if (require('./lib/live-data').active) {
 const TMDB_IMG = 'https://image.tmdb.org/t/p/w342';
 
 // Pede a lista ao módulo das Sagas e troca o nome e o poster pelos do TMDB.
-async function sagasWithTmdb(req, res, url, language) {
-  const out = await new Promise((resolve) => {
+// Faixa etária nas Sagas: a idade mínima de cada título (classificação do país, senão a dos EUA),
+// guardada pelo "npm run update". Sem classificação conhecida: fica, exceto com "até 6 anos".
+function sagaAgeFits(id, age, country) {
+  if (!age) return true;
+  const ages = (SAGAS_TMDB[id] && SAGAS_TMDB[id].ag) || {};
+  const known = ages[engine.COUNTRY_CODES[country]] ?? ages.US;
+  return known === undefined ? age > 6 : known <= age;
+}
+const SAGA_PAGE = 100;
+function askSagas(req, url) {
+  return new Promise((resolve) => {
     let status = 200;
     let headers = {};
     const fake = { writeHead(s, h) { status = s; headers = h || {}; this.headersSent = true; }, end(body) { resolve({ status, headers, body }); } };
     Promise.resolve(sagas.requestHandler({ method: req.method, url, headers: req.headers, socket: req.socket }, fake)).catch(() => resolve({ status: 404, headers: {}, body: '' }));
   });
+}
+async function sagasWithTmdb(req, res, url, language, age = 0, country = 'mundo') {
+  let out;
+  if (!age) out = await askSagas(req, url);
+  else {
+    // Com faixa etária: junta a lista toda (é local, não gasta pedidos), tira os que não cabem na
+    // idade e devolve a página pedida (sem buracos nem repetidos entre páginas).
+    const m = url.match(/^(.*\/catalog\/[^/]+\/[^/]+?)(?:\/([^/]*))?\.json$/);
+    const params = new URLSearchParams(m && m[2] ? m[2] : '');
+    const skip = Math.max(0, parseInt(params.get('skip'), 10) || 0);
+    params.delete('skip');
+    const all = [];
+    for (let from = 0; m && from < 3000; from += SAGA_PAGE) {
+      const p = new URLSearchParams(params);
+      if (from) p.set('skip', String(from));
+      const extra = p.toString().replace(/\+/g, '%20');
+      const page = await askSagas(req, `${m[1]}${extra ? `/${extra}` : ''}.json`);
+      let metas = [];
+      try {
+        metas = JSON.parse(page.body).metas || [];
+      } catch {
+        metas = [];
+      }
+      if (!out) out = page;
+      all.push(...metas);
+      if (metas.length < SAGA_PAGE) break;
+    }
+    if (!m) out = await askSagas(req, url);
+    else if (out && out.status === 200) {
+      const fit = all.filter((x) => sagaAgeFits(x.id, age, country));
+      out = { ...out, body: JSON.stringify({ ...JSON.parse(out.body), metas: fit.slice(skip, skip + SAGA_PAGE) }) };
+    }
+  }
   let body = out.body;
   if (out.status === 200) {
     try {
@@ -691,7 +734,7 @@ async function requestHandler(req, res) {
       const page = fightVisual.decorateCatalog(rotated, { catalogId: fightCatalogId(id), language: config.l, today: day });
       return send(res, 200, JSON.stringify({ metas: page, cacheMaxAge: untilMidnight }), 'application/json; charset=utf-8', untilMidnight);
     }
-    if (mod === 'sagas') return sagasWithTmdb(req, res, `${cfg ? `/${cfg}` : ''}/${rest}`, tmdbContext(config).language);
+    if (mod === 'sagas') return sagasWithTmdb(req, res, `${cfg ? `/${cfg}` : ''}/${rest}`, tmdbContext(config).language, config.a, config.e.p || 'mundo');
     if (mod === 'wrestling') {
       // Posters mais leves, dia do episódio no nome e "🔴 Hoje".
       const out = await capture('wrestling', req, `${cfg ? `/${cfg}` : ''}/${rest}`);

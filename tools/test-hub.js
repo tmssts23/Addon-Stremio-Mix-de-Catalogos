@@ -414,6 +414,35 @@ const catUrl = (cfg, c, extra) =>
     }
   });
 
+  await test('Documentários só no seu separador: sem a categoria "Documentário" nos Filmes e Séries', async () => {
+    const opts = (m) => m.catalogs.filter((c) => c.id === 'tmdbcat-popular' || c.id === 'tmdbcat-completo').flatMap((c) => c.extra.find((e) => e.name === 'genre').options);
+    const withDocs = await json(`/${enc({ l: 'pt' })}/manifest.json`);
+    assert.ok(!opts(withDocs).includes('Documentário'));
+    const docsOff = await json(`/${enc({ l: 'pt', m: ['tmdb'], mk: hub.MODULES })}/manifest.json`);
+    assert.ok(opts(docsOff).includes('Documentário'), 'sem o separador, a categoria volta');
+    const docs = withDocs.catalogs.find((c) => c.id === 'docs-series');
+    assert.ok(docs.extra[0].options.includes('Polícia e Patrulhas'));
+  });
+
+  await test('faixa etária: temas dos Documentários e títulos das Sagas', async () => {
+    const topics = async (a) => (await json(`/${enc({ l: 'pt', a })}/manifest.json`)).catalogs.find((c) => c.id === 'docs-filmes').extra[0].options;
+    assert.ok((await topics(0)).includes('Crime Real'));
+    const twelve = await topics(12);
+    assert.ok(!twelve.includes('Crime Real') && !twelve.includes('Polícia e Patrulhas') && twelve.includes('2.ª Guerra Mundial'));
+    const six = await topics(6);
+    assert.deepStrictEqual(six.slice(1), ['Espaço e Universo', 'Natureza e Animais', 'Dinossauros', 'Ciência e Tecnologia', 'Aviação', 'Arte']);
+    const marvel = async (a) => {
+      const cfg = enc({ l: 'pt', a, e: { p: 'pt' } });
+      const first = (await json(`/${cfg}/catalog/${encodeURIComponent('Sagas e Coleções')}/saga_marvel/genre=Todos.json`)).metas;
+      const next = (await json(`/${cfg}/catalog/${encodeURIComponent('Sagas e Coleções')}/saga_marvel/genre=Todos&skip=${first.length}.json`)).metas;
+      return [...first, ...next];
+    };
+    const all = await marvel(0);
+    const kids = await marvel(12);
+    assert.ok(kids.length > 0 && kids.length < all.length, 'até 12 tira alguns');
+    assert.strictEqual(new Set(kids.map((m) => m.id)).size, kids.length, 'sem repetidos');
+  });
+
   console.log(failed ? `\n${failed} teste(s) falharam.` : '\nTudo ok.');
   process.exit(failed ? 1 : 0);
 })();

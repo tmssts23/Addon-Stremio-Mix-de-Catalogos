@@ -469,6 +469,8 @@ async function enrichSagas() {
       if (Object.keys(extra.names).length) item.l = extra.names;
       if (extra.poster) item.pp = extra.poster;
       if (Object.keys(extra.posters).length) item.pl = extra.posters;
+      // Idade mínima por país (classificação etária), para a faixa etária das Sagas.
+      if (Object.keys(extra.ages).length) item.ag = extra.ages;
       if (Object.keys(item).length) out[id] = item;
     } else if (old[id]) {
       out[id] = old[id]; // o TMDB não respondeu agora: fica o que já havia
@@ -479,7 +481,8 @@ async function enrichSagas() {
   console.log(`[Sagas] ${Object.keys(sorted).length} títulos com dados do TMDB. Gravado em ${path.relative(process.cwd(), SAGAS_TMDB_FILE)}`);
 }
 
-main().catch((err) => {
+// "node tools/update.js --sagas": só os dados do TMDB das Sagas (nomes, posters e idades).
+(process.argv.includes('--sagas') ? enrichSagas() : main()).catch((err) => {
   console.error(err);
   process.exit(1);
 });
