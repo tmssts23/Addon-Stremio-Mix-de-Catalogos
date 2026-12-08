@@ -443,6 +443,21 @@ const catUrl = (cfg, c, extra) =>
     assert.strictEqual(new Set(kids.map((m) => m.id)).size, kids.length, 'sem repetidos');
   });
 
+  await test('Documentários › Séries › Polícia e Patrulhas: todas as Live PD e séries semelhantes', async () => {
+    const url = (skip) => `/${enc({ l: 'pt' })}/catalog/${encodeURIComponent('Documentários')}/docs-series/genre=${encodeURIComponent('Polícia e Patrulhas')}${skip ? `&skip=${skip}` : ''}.json`;
+    const all = [];
+    for (let skip = 0; skip < 1000; ) {
+      const { metas } = await json(url(skip));
+      if (!metas.length) break;
+      all.push(...metas);
+      skip += metas.length;
+    }
+    const ids = new Set(all.map((m) => m.id));
+    assert.strictEqual(ids.size, all.length, 'sem repetidos');
+    assert.ok(ids.has('tt6225166'), 'Live PD');
+    assert.ok(all.length >= 50, `${all.length} séries`);
+  });
+
   await test('TMDB em baixo: erro temporário sem cache (não uma lista vazia, que a app dava por acabada)', async () => {
     const realFetch = globalThis.fetch;
     let calls = 0;
