@@ -704,14 +704,17 @@ async function requestHandler(req, res) {
     }
     // A rotação diária muda à meia-noite do país: a cache das respostas não passa dessa hora.
     const untilMidnight = Math.min(3 * 3600, secondsToMidnight(engine.getCountry(config.e.p || 'mundo').tz));
-    if (mod === 'docs') {
-      // Do TMDB na hora (3 horas de cache): o que o TMDB acrescenta aparece sozinho.
-      const metas = await docsCatalogs.catalogMetas(id, extra, tmdbContext(config));
-      return send(res, 200, JSON.stringify({ metas, cacheMaxAge: 10800 }), 'application/json; charset=utf-8', 10800);
-    }
-    if (mod === 'tmdb') {
-      const metas = await tmdbCatalogs.catalogMetas(id, type, extra, tmdbContext(config));
-      return send(res, 200, JSON.stringify({ metas, cacheMaxAge: untilMidnight }), 'application/json; charset=utf-8', untilMidnight);
+    if (mod === 'docs' || mod === 'tmdb') {
+      try {
+        // Documentários: do TMDB na hora (3 horas de cache), o que o TMDB acrescenta aparece sozinho.
+        const metas = mod === 'docs' ? await docsCatalogs.catalogMetas(id, extra, tmdbContext(config)) : await tmdbCatalogs.catalogMetas(id, type, extra, tmdbContext(config));
+        const maxAge = mod === 'docs' ? 10800 : untilMidnight;
+        return send(res, 200, JSON.stringify({ metas, cacheMaxAge: maxAge }), 'application/json; charset=utf-8', maxAge);
+      } catch (err) {
+        // O TMDB falhou: erro temporário, sem cache (uma lista vazia faria a app dar a lista por acabada).
+        if (!(err && err.tmdbUnavailable)) throw err;
+        return send(res, 503, JSON.stringify({ err: 'TMDB indisponível, tenta de novo' }), 'application/json; charset=utf-8', 0);
+      }
     }
     // O Wrestling só conhece o seu separador pelo nome interno ("Fight").
     if (mod === 'wrestling' && isFightName(type)) segments[1] = encodeURIComponent(FIGHT_TYPE);

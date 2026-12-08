@@ -443,6 +443,24 @@ const catUrl = (cfg, c, extra) =>
     assert.strictEqual(new Set(kids.map((m) => m.id)).size, kids.length, 'sem repetidos');
   });
 
+  await test('TMDB em baixo: erro temporário sem cache (não uma lista vazia, que a app dava por acabada)', async () => {
+    const realFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async (url, opts) => {
+      if (!String(url).includes('api.themoviedb.org')) return realFetch(url, opts);
+      calls++;
+      return new Response('{}', { status: 503 });
+    };
+    try {
+      const r = await get(`/${enc({ l: 'pt' })}/catalog/${encodeURIComponent('Documentários')}/docs-series/genre=${encodeURIComponent('Todos os géneros')}&skip=40.json`);
+      assert.strictEqual(r.status, 503, String(r.body));
+      assert.ok(!/max-age/.test(r.headers['Cache-Control']), 'sem cache');
+      assert.ok(calls >= 3, 'tentou de novo');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   console.log(failed ? `\n${failed} teste(s) falharam.` : '\nTudo ok.');
   process.exit(failed ? 1 : 0);
 })();
