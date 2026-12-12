@@ -461,6 +461,15 @@ const catUrl = (cfg, c, extra) =>
     assert.deepStrictEqual(old.metas.map((m) => m.id), all.slice(0, old.metas.length).map((m) => m.id));
   });
 
+  await test('Brevemente: filmes e séries, com categorias', async () => {
+    const m = await json(`/${enc({ l: 'pt' })}/manifest.json`);
+    const full = await json(`/${enc({ l: 'pt', t: { c: ['brevemente'] } })}/manifest.json`);
+    const soon = full.catalogs.filter((c) => c.id === 'tmdbcat-brevemente');
+    assert.deepStrictEqual(soon.map((c) => c.type).sort(), ['movie', 'series']);
+    assert.ok(soon.every((c) => c.name === 'Brevemente' && c.extra.some((e) => e.name === 'genre')));
+    assert.ok(m.catalogs.length > 0);
+  });
+
   await test('TMDB em baixo: erro temporário sem cache (não uma lista vazia, que a app dava por acabada)', async () => {
     const realFetch = globalThis.fetch;
     let calls = 0;
