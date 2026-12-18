@@ -168,6 +168,26 @@ const CATALOGS = [
     byDefault: true,
   },
   {
+    token: 'boxeano',
+    id: 'boxe_years',
+    type: 'movie',
+    kind: 'years',
+    promo: 'boxe',
+    name: 'Boxe — Combates por Ano',
+    label: 'Boxe — combates (Canelo, Fury, Usyk…) numa pasta por ano (só no Explorar)',
+    byDefault: true,
+  },
+  {
+    token: 'boxetop',
+    id: 'top_boxe',
+    type: 'movie',
+    kind: 'top',
+    promo: 'boxe',
+    name: 'Boxe — Top 10 Combates de Sempre',
+    label: 'Boxe — os 10 combates mais lendários da história (Ali vs. Frazier, Hagler vs. Hearns…) (só no Explorar)',
+    byDefault: true,
+  },
+  {
     token: 'ufcshows',
     id: 'ufc_shows',
     type: 'series',
@@ -199,6 +219,8 @@ const EN_TEXT = {
   ufcfn: ['UFC — Fight Night & Other Events', 'UFC Fight Night, UFC on ESPN/ABC and more (few have streams available)'],
   ufctop: ['UFC — Top 10 Events', 'UFC — the 10 featured numbered events (Discover only)'],
   ufcshows: ['UFC — Shows & Documentaries', 'UFC — series and shows (Fight Night, TUF, documentaries)'],
+  boxetop: ['Boxing — All-Time Top 10 Fights', 'Boxing — the 10 most legendary fights in history (Ali vs. Frazier, Hagler vs. Hearns…) (Discover only)'],
+  boxeano: ['Boxing — Fights by Year', 'Boxing — fights (Canelo, Fury, Usyk…) in one folder per year (Discover only)'],
 };
 
 const BY_TOKEN = new Map(CATALOGS.map((c) => [c.token, c]));
@@ -246,6 +268,8 @@ const SHORT_NAMES = {
   ufc7: 'UFC · Últimos 7 eventos',
   ufcfn: 'UFC · Fight Night',
   ufcshows: 'UFC · Programas',
+  boxeano: 'Boxe · Por ano',
+  boxetop: 'Boxe · Top 10 de sempre',
 };
 
 // No separador Fight os catalogos levam genero obrigatorio (para nao aparecerem no

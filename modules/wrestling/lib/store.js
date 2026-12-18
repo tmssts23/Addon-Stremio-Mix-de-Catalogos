@@ -8,6 +8,7 @@ const { PROMOTIONS, UFC_EVENTS, WRESTLING_KEYS, promotion } = require('./promoti
 
 const bakedShows = require('../data/shows.json');
 const bakedUfcEvents = require('../data/ufc-events.json');
+const bakedBoxingEvents = require('../data/boxing-events.json');
 const bakedMeta = require('../data/meta.json');
 
 // A recolha completa sao milhares de pedidos ao TMDB e gasta a quota da chave de
@@ -332,6 +333,8 @@ async function findMovie(movieId, client, { allowRemote = true } = {}) {
   const events = await ufcEvents(client);
   const inUfc = events.find((m) => m.id === id);
   if (inUfc) return { movie: inUfc, promoKey: 'ufc' };
+  const inBoxing = boxingEvents().find((m) => m.id === id);
+  if (inBoxing) return { movie: inBoxing, promoKey: 'boxe' };
   const tmdbApi = allowRemote ? api(client) : null;
   if (!tmdbApi) return null;
   const fetched = await tmdbApi.movie(id);
@@ -359,7 +362,9 @@ async function findByImdb(imdb, client) {
   }
   const events = await ufcEvents(client);
   const inUfc = events.find((m) => m.imdb === imdb);
-  return inUfc ? { movie: inUfc, promoKey: 'ufc' } : null;
+  if (inUfc) return { movie: inUfc, promoKey: 'ufc' };
+  const inBoxing = boxingEvents().find((m) => m.imdb === imdb);
+  return inBoxing ? { movie: inBoxing, promoKey: 'boxe' } : null;
 }
 
 async function findFranchise(promoKey, slug, client) {
@@ -554,6 +559,20 @@ function bakedEvents() {
   return Array.isArray(bakedUfcEvents) ? bakedUfcEvents : [];
 }
 
+// ------------------------------- Boxe -------------------------------
+// Combates de boxe: so os dados guardados (data/boxing-events.json), atualizados pela
+// recolha diaria (scripts/refresh-data.js). A recolha sao milhares de pedidos ao TMDB.
+function boxingEvents() {
+  return Array.isArray(bakedBoxingEvents) ? bakedBoxingEvents : [];
+}
+
+// Top 10 de sempre do boxe (lista escolhida a mao em lib/boxing.js), pela mesma ordem.
+function boxingTop() {
+  const { TOP_ALL_TIME } = require('./boxing');
+  const byId = new Map(boxingEvents().map((e) => [e.id, e]));
+  return TOP_ALL_TIME.map((id) => byId.get(id)).filter(Boolean);
+}
+
 // "UFC 330: ..." e tambem "UFC 11.5" (evento proprio, diferente do UFC 11).
 const NUMBERED_UFC = /^UFC\s+(\d+(?:\.\d+)?)(?![\d.])/i;
 
@@ -595,7 +614,7 @@ function dedupeNumbered(events) {
 // pelo TMDB. O ano corrente entra sempre e e o primeiro (abre por omissao); anos
 // futuros ficam de fora ate chegarem (os eventos agendados estao no catalogo principal).
 function eventYears(promoKey) {
-  const list = promoKey === 'ufc' ? bakedEvents() : baked(promoKey).movies;
+  const list = promoKey === 'ufc' ? bakedEvents() : promoKey === 'boxe' ? boxingEvents() : baked(promoKey).movies;
   const current = new Date().getUTCFullYear();
   const years = new Set([current]);
   for (const event of list) {
@@ -612,7 +631,7 @@ function yearOf(iso) {
 // Programas semanais emitidos num ano (Raw, SmackDown, NXT...). `skipImdb`: ids a
 // deixar de fora (as series documentais, que tem pasta propria).
 async function showsInYear(promoKey, year, client, { skipImdb = new Set() } = {}) {
-  if (promoKey === 'ufc') return [];
+  if (promoKey === 'ufc' || promoKey === 'boxe') return [];
   const y = Number(year);
   const data = await promotionData(promoKey, client);
   return data.tv
@@ -637,7 +656,8 @@ async function episodesInYear(tvId, year, client) {
 // Eventos de um ano: os ja realizados do mais recente para o mais antigo, os
 // agendados no fim.
 async function eventsInYear(promoKey, year, client) {
-  const events = promoKey === 'ufc' ? await ufcEvents(client) : (await promotionData(promoKey, client)).movies;
+  const events =
+    promoKey === 'ufc' ? await ufcEvents(client) : promoKey === 'boxe' ? boxingEvents() : (await promotionData(promoKey, client)).movies;
   return pastFirst(events.filter((event) => String(event.date || '').startsWith(`${year}-`)));
 }
 
@@ -720,6 +740,8 @@ module.exports = {
   recent,
   ufcEvents,
   fetchUfcEvents,
+  boxingEvents,
+  boxingTop,
   topEvents,
   eventYears,
   eventsInYear,

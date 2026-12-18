@@ -33,7 +33,7 @@ let remainingPortRetries = MAX_PORT_RETRIES;
 
 const ADDON_ID = 'pt.wrestling-ufc-eventos';
 const ADDON_NAME = 'Wrestling & UFC — Eventos (WWE, AEW, TNA, UFC)';
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 
 // Verificacao do addon no stremio-addons.net.
 const STREMIO_ADDONS_CONFIG = {
@@ -194,6 +194,7 @@ function posterSvg({ title, subtitle, tone }) {
     roh: ['#141414', '#8b0000'],
     ufc: ['#0b0b0b', '#d20a0a'],
     ufcshows: ['#0b0b0b', '#d20a0a'],
+    boxe: ['#1a0f0a', '#c9a227'],
     default: ['#161b22', '#4b6cb7'],
   };
   const [from, to] = palettes[tone] || palettes.default;
@@ -469,11 +470,17 @@ const TOP_SIZE = 10;
 async function topCatalog(def, extra, originBase, client) {
   // A lista tem sempre os mesmos 10: as paginas seguintes vem vazias (senao a app repetia-os sem fim).
   if (Number(extra.skip) > 0) return [];
-  const events =
-    def.promo === 'ufc'
-      ? (await store.ufcEvents(client)).filter((event) => NUMBERED_UFC.test(event.name))
-      : (await store.promotionData(def.promo, client)).movies;
-  return store.topEvents(events, TOP_SIZE).map((event, i) => {
+  // Boxe: os 10 combates mais lendarios de sempre (escolhidos a mao), nao os mais vistos agora.
+  const top =
+    def.promo === 'boxe'
+      ? store.boxingTop()
+      : store.topEvents(
+          def.promo === 'ufc'
+            ? (await store.ufcEvents(client)).filter((event) => NUMBERED_UFC.test(event.name))
+            : (await store.promotionData(def.promo, client)).movies,
+          TOP_SIZE
+        );
+  return top.map((event, i) => {
     const item = { ...event, kind: 'movie', promoKey: def.promo };
     const preview = withFallbackPoster(
       metaBuilder.preview(item, def.promo),

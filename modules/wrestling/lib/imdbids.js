@@ -65,6 +65,7 @@ const MARCADORES = {
   wwe: /\b(wwe|wwf|wcw|ecw|nxt)\b/i,
   aew: /\b(aew|all elite)\b/i,
   tna: /\b(tna|impact|total nonstop)\b/i,
+  boxe: /\bvs?\.?\s|\sv\.?\s|\bversus\b/i,
 };
 
 function daPromocao(promoKey, candidato) {

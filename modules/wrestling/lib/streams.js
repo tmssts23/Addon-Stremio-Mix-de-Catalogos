@@ -47,6 +47,10 @@ const OFFICIAL = {
   ],
 };
 OFFICIAL.ufcshows = OFFICIAL.ufc;
+OFFICIAL.boxe = [
+  { name: 'DAZN', note: 'Combates de boxe em direto e a pedido (Matchroom, Queensberry, Riyadh Season…)', url: () => 'https://www.dazn.com/' },
+  TRILLER,
+];
 
 function promoLabel(promoKey) {
   const promo = promotion(promoKey);

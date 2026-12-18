@@ -152,6 +152,14 @@ function ufcTags(event) {
   return tags;
 }
 
+// Boxe: o desporto, "Agendados" (combates por realizar) e o ano.
+function boxingTags(event) {
+  const tags = ['Boxe'];
+  if (isUpcoming(event)) tags.push(UFC_TAGS.upcoming);
+  if (event && event.date) tags.push(event.date.slice(0, 4));
+  return tags;
+}
+
 function genresFor(item, promoKey) {
   const promo = promotion(promoKey);
   const base = [promoKey === 'ufc' || promoKey === 'ufcshows' ? 'MMA' : 'Wrestling'];
@@ -401,7 +409,7 @@ function movieDescription(movie, promoKey) {
   const promo = promotion(promoKey);
   const ficha = [
     movie.date ? `Data: ${ptLongDate(movie.date)}${isUpcoming(movie) ? ' (agendado)' : ''}` : null,
-    promo ? `Promoção: ${promo.name}` : promoKey === 'ufc' ? 'Promoção: UFC' : null,
+    promo ? `Promoção: ${promo.name}` : promoKey === 'ufc' ? 'Promoção: UFC' : promoKey === 'boxe' ? 'Desporto: Boxe' : null,
     movie.runtime ? `Duração: ${movie.runtime} min` : null,
   ].filter(Boolean);
   return joinLines([ficha.join('\n'), movie.summary ? `\n${movie.summary}` : null]).trim();
@@ -412,7 +420,8 @@ function movieDescription(movie, promoKey) {
 function movieMeta(movie, promoKey) {
   const metaId = movieId(movie);
   const released = releasedStamp(movie.date);
-  const genres = promoKey === 'ufc' ? ufcTags(movie) : genresFor({ ...movie, kind: 'movie' }, promoKey);
+  const genres =
+    promoKey === 'ufc' ? ufcTags(movie) : promoKey === 'boxe' ? boxingTags(movie) : genresFor({ ...movie, kind: 'movie' }, promoKey);
 
   return {
     id: metaId,
@@ -470,7 +479,7 @@ function preview(item, promoKey, extra = {}) {
       posterShape: 'poster',
       description: movieDescription(item, key),
       releaseInfo: item.date ? ptDate(item.date) : undefined,
-      genres: key === 'ufc' ? ufcTags(item) : genresFor({ ...item, kind: 'movie' }, key),
+      genres: key === 'ufc' ? ufcTags(item) : key === 'boxe' ? boxingTags(item) : genresFor({ ...item, kind: 'movie' }, key),
       ...(item.rating ? { imdbRating: String(item.rating) } : {}),
     };
   }
@@ -518,6 +527,7 @@ module.exports = {
   ptLongDate,
   itemTags,
   ufcTags,
+  boxingTags,
   isUpcoming,
   preview,
   tvMeta,

@@ -18,6 +18,7 @@ const { LOGO_SVG } = require('./lib/pages');
 let sagas = require('./modules/sagas');
 let wrestling = require('./modules/wrestling');
 const fightVisual = require('./lib/fight-visual');
+const fightI18n = require('./lib/fight-i18n');
 const docsCatalogs = require('./lib/docs-catalogs');
 let wrestlingCatalogs = require('./modules/wrestling/lib/catalogs');
 let sagaViews = require('./modules/sagas/lib/views');
@@ -271,7 +272,7 @@ async function highlightMetas(req, config) {
       const out = await capture('wrestling', req, `/${cfg}/catalog/${encodeURIComponent(FIGHT_TYPE)}/fight_${id}.json`);
       try {
         const metas = (JSON.parse(out.body).metas || []).filter((m) => m && m.id);
-        const shown = fightVisual.decorateCatalog(metas, { catalogId: id, language: config.l, today });
+        const shown = fightI18n.metas(fightVisual.decorateCatalog(metas, { catalogId: id, language: config.l, today }), config.l);
         return metas.map((m, i) => {
           const d = String(m.releaseInfo || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
           return { m: shown[i], date: d ? `${d[3]}-${d[2]}-${d[1]}` : '' };
@@ -409,8 +410,11 @@ function build(rawConfig, config, origin) {
     wrestlingManifest = wrestling.getManifest(origin, wrestlingCatalogs.parseConfig(moduleConfig(config, 'wrestling')));
     const rename = (type) => (type === FIGHT_TYPE ? fightName(config.l) : type);
     const home = new Set(Array.isArray(config.w.h) ? config.w.h : []);
-    const isUfc = (c) => /(^|_)ufc/.test(String(c.id).replace(/^fight_/, ''));
-    add('wrestling', wrestlingManifest.catalogs.filter((c) => ufcAllowed(config) || !isUfc(c)).map((c) => homeRule({ ...c, type: rename(c.type) }, home)));
+    // UFC e boxe: só a partir dos 16 anos (como a UFC já estava).
+    const isUfc = (c) => /(^|_)(ufc|boxe)/.test(String(c.id).replace(/^fight_/, ''));
+    // Nomes, filtros e géneros na língua escolhida (o módulo só fala português).
+    const localize = (c) => fightI18n.catalog(c, (wrestlingCatalogs.byId(c.id) || {}).token, config.l);
+    add('wrestling', wrestlingManifest.catalogs.filter((c) => ufcAllowed(config) || !isUfc(c)).map((c) => localize(homeRule({ ...c, type: rename(c.type) }, home))));
     wrestlingManifest = { ...wrestlingManifest, types: wrestlingManifest.types.map(rename) };
     if (highlightsOn(config)) add('highlights', [{ id: HIGHLIGHTS_ID, type: config.w.l === 'classic' ? 'movie' : fightName(config.l), name: highlightsName(config.l), extra: [] }]);
   }
@@ -574,6 +578,19 @@ function withoutLength(headers) {
   return out;
 }
 
+// Resposta do Desporto de Luta (ficha ou streams) traduzida para a língua escolhida.
+function localizeFightBody(body, field, lang) {
+  if (lang === 'pt') return body;
+  try {
+    const data = JSON.parse(body);
+    if (field === 'meta' && data.meta) data.meta = fightI18n.meta(data.meta, lang);
+    if (field === 'streams' && Array.isArray(data.streams)) data.streams = data.streams.map((x) => fightI18n.stream(x, lang));
+    return JSON.stringify(data);
+  } catch {
+    return body;
+  }
+}
+
 // Id do catálogo de luta sem o prefixo do Mix ("fight_wwe_recent" -> "wwe_recent").
 function fightCatalogId(id) {
   return String(id).replace(/^fight_/, '');
@@ -716,8 +733,12 @@ async function requestHandler(req, res) {
         return send(res, 503, JSON.stringify({ err: 'TMDB indisponível, tenta de novo' }), 'application/json; charset=utf-8', 0);
       }
     }
-    // O Wrestling só conhece o seu separador pelo nome interno ("Fight").
+    // O Wrestling só conhece o seu separador pelo nome interno ("Fight") e os filtros em português.
     if (mod === 'wrestling' && isFightName(type)) segments[1] = encodeURIComponent(FIGHT_TYPE);
+    if (mod === 'wrestling' && extra.genre && fightI18n.wordToPt(extra.genre, config.l) !== extra.genre) {
+      extra.genre = fightI18n.wordToPt(extra.genre, config.l);
+      segments[3] = `${new URLSearchParams(extra).toString().replace(/\+/g, '%20')}.json`;
+    }
     const rest = segments.join('/') + (query ? `?${query}` : '');
     const cfg = moduleConfig(config, mod);
     // Catálogos de luta marcados para o ecrã inicial, pedidos sem género: 10 títulos do dia na 1.ª página.
@@ -734,7 +755,7 @@ async function requestHandler(req, res) {
       }
       const day = engine.localToday({ country: config.e.p || 'mundo' }).toISOString().slice(0, 10);
       const rotated = rotate(metas, { name: `wrestling|${id}`, day, skip, pool: metas.length, pageSize: metas.length });
-      const page = fightVisual.decorateCatalog(rotated, { catalogId: fightCatalogId(id), language: config.l, today: day });
+      const page = fightI18n.metas(fightVisual.decorateCatalog(rotated, { catalogId: fightCatalogId(id), language: config.l, today: day }), config.l);
       return send(res, 200, JSON.stringify({ metas: page, cacheMaxAge: untilMidnight }), 'application/json; charset=utf-8', untilMidnight);
     }
     if (mod === 'sagas') return sagasWithTmdb(req, res, `${cfg ? `/${cfg}` : ''}/${rest}`, tmdbContext(config).language, config.a, config.e.p || 'mundo');
@@ -746,7 +767,7 @@ async function requestHandler(req, res) {
         try {
           const data = JSON.parse(body);
           const day = engine.localToday({ country: config.e.p || 'mundo' }).toISOString().slice(0, 10);
-          data.metas = fightVisual.decorateCatalog(data.metas, { catalogId: fightCatalogId(id), language: config.l, today: day });
+          data.metas = fightI18n.metas(fightVisual.decorateCatalog(data.metas, { catalogId: fightCatalogId(id), language: config.l, today: day }), config.l);
           body = JSON.stringify(data);
         } catch {
           // Resposta inesperada: segue como veio.
@@ -769,7 +790,7 @@ async function requestHandler(req, res) {
       const fromWrestling = await capture('wrestling', req, wrestlingUrl);
       if (fromWrestling.status === 200 && /"meta":\{/.test(fromWrestling.body || '')) {
         // Logótipo oficial no topo da ficha (do evento ou programa; senão, da promoção).
-        const body = await fightVisual.withLogo(fromWrestling.body, { language: tmdbContext(config).language, key: config.k });
+        const body = await fightVisual.withLogo(localizeFightBody(fromWrestling.body, 'meta', config.l), { language: tmdbContext(config).language, key: config.k });
         res.writeHead(200, withoutLength(fromWrestling.headers));
         return res.end(body);
       }
@@ -789,7 +810,10 @@ async function requestHandler(req, res) {
   if (first === 'stream' && on(config, 'wrestling')) {
     if (segments[1] && isFightName(decodeURIComponent(segments[1]))) segments[1] = encodeURIComponent(FIGHT_TYPE);
     const rest = segments.join('/') + (query ? `?${query}` : '');
-    return forward('wrestling', req, res, `/${moduleConfig(config, 'wrestling')}/${rest}`);
+    if (config.l === 'pt') return forward('wrestling', req, res, `/${moduleConfig(config, 'wrestling')}/${rest}`);
+    const out = await capture('wrestling', req, `/${moduleConfig(config, 'wrestling')}/${rest}`);
+    res.writeHead(out.status, withoutLength(out.headers));
+    return res.end(out.status === 200 ? localizeFightBody(out.body, 'streams', config.l) : out.body);
   }
 
   return notFound(res);

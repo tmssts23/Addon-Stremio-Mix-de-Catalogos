@@ -187,6 +187,53 @@ const catUrl = (cfg, c, extra) =>
     assert.ok(meta && meta.name);
   });
 
+  await test('boxe: combates numa pasta por ano, com ficha e fontes oficiais', async () => {
+    const c = manifest.catalogs.find((x) => x.id === 'fight_boxe_years');
+    assert.ok(c, 'catálogo de boxe por ano ligado por defeito');
+    const years = c.extra.find((e) => e.name === 'genre').options;
+    assert.ok(years.includes('2024') && years.includes('1990'), years.join(','));
+    const { metas } = await json(catUrl(ALL, c, 'genre=2024'));
+    assert.ok(metas.length >= 30, `só ${metas.length} combates em 2024`);
+    assert.ok(metas.every((m) => / vs?\.? | v /i.test(m.name) && !/UFC|BKFC/.test(m.name)));
+    assert.ok(metas.every((m) => (m.genres || []).includes('Boxe')));
+    const { meta } = await json(`/${ALL}/meta/${metas[0].type}/${encodeURIComponent(metas[0].id)}.json`);
+    assert.ok(meta && meta.name === metas[0].name && /Boxe/.test(meta.description));
+    const { streams } = await json(`/${ALL}/stream/${metas[0].type}/${encodeURIComponent(metas[0].id)}.json`);
+    assert.ok(streams.some((x) => /DAZN/.test(x.name)));
+  });
+
+  await test('boxe: Top 10 de sempre, pela ordem escolhida', async () => {
+    const c = manifest.catalogs.find((x) => x.id === 'fight_top_boxe');
+    assert.ok(c, 'Top 10 do boxe ligado por defeito');
+    const { metas } = await json(catUrl(ALL, c, 'genre=Todos'));
+    assert.strictEqual(metas.length, 10);
+    assert.ok(/Ali vs\. Joe Frazier I\b/.test(metas[0].name) && metas[0].name.startsWith('🥇'), metas[0].name);
+    assert.ok(metas.every((m) => m.poster));
+    assert.strictEqual((await json(catUrl(ALL, c, 'genre=Todos&skip=10'))).metas.length, 0);
+  });
+
+  await test('Desporto de Luta nas 6 línguas (nomes, filtros, fichas e streams)', async () => {
+    const names = { en: 'Boxing · All-time Top 10', es: 'Boxeo · Top 10 histórico', fr: 'Boxe · Top 10 de tous les temps', it: 'Pugilato · Top 10 di sempre', de: 'Boxen · Top 10 aller Zeiten' };
+    for (const [l, name] of Object.entries(names)) {
+      const cfg = enc({ l, e: { p: 'pt' } });
+      const m = await json(`/${cfg}/manifest.json`);
+      const top = m.catalogs.find((x) => x.id === 'fight_top_boxe');
+      assert.strictEqual(top.name, name, l);
+      // O filtro traduzido volta ao módulo em português e devolve os mesmos combates.
+      const all = (top.extra || []).find((e) => e.name === 'genre').options[0];
+      const { metas } = await json(catUrl(cfg, top, `genre=${encodeURIComponent(all)}`));
+      assert.strictEqual(metas.length, 10, l);
+      const meta = (await json(`/${cfg}/meta/${encodeURIComponent(top.type)}/${encodeURIComponent(metas[0].id)}.json`)).meta;
+      assert.ok(!/Desporto|Boxe\b|de (janeiro|março|dezembro) de/.test(JSON.stringify(meta.genres) + meta.description) || l === 'fr', `${l}: ${meta.description}`);
+      const { streams } = await json(`/${cfg}/stream/${encodeURIComponent(top.type)}/${encodeURIComponent(metas[0].id)}.json`);
+      assert.ok(streams.length && !streams.some((s) => /Procurar/.test(s.title)), l);
+    }
+    const en = await json(`/${enc({ l: 'en', e: { p: 'pt' } })}/manifest.json`);
+    const wwe = en.catalogs.find((x) => x.id === 'fight_wwe_events');
+    assert.ok(wwe.extra[0].options.includes('Weekly Shows'), wwe.extra[0].options.join());
+    assert.ok((await json(catUrl(enc({ l: 'en', e: { p: 'pt' } }), wwe, 'genre=Weekly%20Shows'))).metas.length > 0);
+  });
+
   await test('catálogo TMDB com chave errada responde vazio (sem erro)', async () => {
     const cfg = enc({ l: 'pt', k: 'chave-de-teste' });
     const { metas } = await json(`/${cfg}/catalog/movie/tmdbcat-popular.json`);
@@ -390,12 +437,13 @@ const catUrl = (cfg, c, extra) =>
     assert.strictEqual(tabs(bad)[0], 'series');
   });
 
-  await test('faixa etária: Desporto de Luta sem UFC até 12 e escondido até 6', async () => {
+  await test('faixa etária: Desporto de Luta sem UFC nem boxe até 12 e escondido até 6', async () => {
     const ids = async (a) => (await json(`/${enc({ l: 'pt', a })}/manifest.json`)).catalogs.map((c) => c.id);
     const all = await ids(0);
     assert.ok(all.some((id) => /ufc/.test(id)));
     const twelve = await ids(12);
-    assert.ok(twelve.some((id) => id.startsWith('fight_')) && !twelve.some((id) => /ufc/.test(id)));
+    assert.ok(all.some((id) => /boxe/.test(id)));
+    assert.ok(twelve.some((id) => id.startsWith('fight_')) && !twelve.some((id) => /ufc|boxe/.test(id)));
     const six = await ids(6);
     assert.ok(!six.some((id) => id.startsWith('fight')), 'sem luta até 6');
   });

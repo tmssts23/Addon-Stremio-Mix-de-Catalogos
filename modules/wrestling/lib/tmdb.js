@@ -302,6 +302,8 @@ function client(key) {
   const auth = resolveAuth(key);
   return {
     enabled: hasAuth(auth),
+    // Para pedidos fora dos atalhos abaixo (ex.: recolha do boxe, em lib/boxing.js).
+    _auth: auth,
     searchMovies: (query, opts) => searchPaged(auth, 'movie', query, opts),
     searchTv: (query, opts) => searchPaged(auth, 'tv', query, opts),
     movie: (id) => movieDetails(auth, id),
@@ -325,6 +327,7 @@ module.exports = {
   LANG,
   CONCURRENCY,
   SPACING_MS,
+  call,
   client,
   envEnabled,
   looksLikeKey,

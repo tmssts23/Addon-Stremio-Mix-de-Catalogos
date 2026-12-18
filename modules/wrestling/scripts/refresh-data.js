@@ -5,6 +5,7 @@
 //   node scripts/refresh-data.js --shows -> so as promocoes
 //   node scripts/refresh-data.js --ufc   -> so os eventos UFC
 //   node scripts/refresh-data.js --docs  -> so os documentarios WWE (Cinemeta, sem chave)
+//   node scripts/refresh-data.js --boxe  -> so os combates de boxe
 //
 // Precisa de TMDB_API_KEY (ou TMDB_ACCESS_TOKEN). Os dados ficam no repositorio
 // para que os catalogos respondam de imediato em arranques a frio; em execucao o
@@ -16,6 +17,7 @@ const tmdb = require('../lib/tmdb');
 const store = require('../lib/store');
 const imdbids = require('../lib/imdbids');
 const documentaries = require('../lib/documentaries');
+const boxing = require('../lib/boxing');
 const { PROMOTIONS, WRESTLING_KEYS } = require('../lib/promotions');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -23,6 +25,7 @@ const args = process.argv.slice(2);
 const onlyShows = args.includes('--shows');
 const onlyUfc = args.includes('--ufc');
 const onlyDocs = args.includes('--docs');
+const onlyBoxing = args.includes('--boxe');
 const client = tmdb.client();
 
 function write(name, value) {
@@ -100,6 +103,28 @@ async function refreshUfc() {
   write('ufc-events.json', list);
 }
 
+// Combates de boxe: so se guardam se a recolha correr bem (senao fica o que estava).
+async function refreshBoxing() {
+  console.log('A actualizar combates de boxe (TMDB)...');
+  const anterior = read('boxing-events.json', []) || [];
+  const list = await boxing.fetchBoxingEvents(client, { log: console.log });
+  if (list.length < Math.max(100, anterior.length * 0.8)) {
+    console.log(`  só ${list.length} combates (antes ${anterior.length}): mantém o que estava guardado`);
+    return;
+  }
+  // IDs IMDb guardados antes (a pesquisa no Cinemeta e lenta) e, para os que faltam, pelo nome.
+  const before = new Map(anterior.filter((e) => e.imdb).map((e) => [e.id, e.imdb]));
+  let movies = list.map((e) => (e.imdb || !before.has(e.id) ? e : { ...e, imdb: before.get(e.id) }));
+  const semId = movies.filter((m) => !m.imdb).length;
+  if (semId) {
+    const r = await imdbids.fillMissing(movies, 'boxe');
+    movies = r.movies;
+    console.log(`  ids IMDb pelo Cinemeta -> ${r.encontrados} de ${semId} em falta`);
+  }
+  console.log(`  ${movies.length} combates (${movies[movies.length - 1].date} a ${movies[0].date}) | IMDb ${movies.filter((m) => m.imdb).length} | ${resumo(movies)}`);
+  write('boxing-events.json', movies);
+}
+
 async function refreshDocs() {
   console.log('A actualizar documentários WWE (Cinemeta)...');
   const list = await documentaries.resolveAll({ skipBaked: false });
@@ -127,8 +152,13 @@ async function refreshDocs() {
     process.exit(1);
   }
   const started = Date.now();
+  if (onlyBoxing) {
+    await refreshBoxing();
+    return;
+  }
   if (!onlyUfc) await refreshShows();
   if (!onlyShows) await refreshUfc();
+  if (!onlyShows && !onlyUfc) await refreshBoxing();
   if (!onlyShows && !onlyUfc) await refreshDocs();
   // Data da recolha: o addon usa-a para nao repetir a recolha em execucao antes de 24 h.
   write('meta.json', { generatedAt: new Date().toISOString() });
