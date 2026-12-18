@@ -187,13 +187,14 @@ const catUrl = (cfg, c, extra) =>
     assert.ok(meta && meta.name);
   });
 
-  await test('boxe: combates numa pasta por ano, com ficha e fontes oficiais', async () => {
+  await test('boxe: só combates com ID IMDb, numa pasta por ano, com ficha e fontes oficiais', async () => {
     const c = manifest.catalogs.find((x) => x.id === 'fight_boxe_years');
     assert.ok(c, 'catálogo de boxe por ano ligado por defeito');
     const years = c.extra.find((e) => e.name === 'genre').options;
-    assert.ok(years.includes('2024') && years.includes('1990'), years.join(','));
-    const { metas } = await json(catUrl(ALL, c, 'genre=2024'));
-    assert.ok(metas.length >= 30, `só ${metas.length} combates em 2024`);
+    assert.ok(years.includes('2025') && years.includes('1990'), years.join(','));
+    const { metas } = await json(catUrl(ALL, c, 'genre=2025'));
+    assert.ok(metas.length >= 3, `só ${metas.length} combates em 2025`);
+    assert.ok(metas.every((m) => /^tt\d+$/.test(m.id)), 'todos com ID IMDb');
     assert.ok(metas.every((m) => / vs?\.? | v /i.test(m.name) && !/UFC|BKFC/.test(m.name)));
     assert.ok(metas.every((m) => (m.genres || []).includes('Boxe')));
     const { meta } = await json(`/${ALL}/meta/${metas[0].type}/${encodeURIComponent(metas[0].id)}.json`);
@@ -208,7 +209,7 @@ const catUrl = (cfg, c, extra) =>
     const { metas } = await json(catUrl(ALL, c, 'genre=Todos'));
     assert.strictEqual(metas.length, 10);
     assert.ok(/Ali vs\. Joe Frazier I\b/.test(metas[0].name) && metas[0].name.startsWith('🥇'), metas[0].name);
-    assert.ok(metas.every((m) => m.poster));
+    assert.ok(metas.every((m) => m.poster && /^tt\d+$/.test(m.id)));
     assert.strictEqual((await json(catUrl(ALL, c, 'genre=Todos&skip=10'))).metas.length, 0);
   });
 

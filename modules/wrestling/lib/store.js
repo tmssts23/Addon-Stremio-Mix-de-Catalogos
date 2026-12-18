@@ -562,15 +562,19 @@ function bakedEvents() {
 // ------------------------------- Boxe -------------------------------
 // Combates de boxe: so os dados guardados (data/boxing-events.json), atualizados pela
 // recolha diaria (scripts/refresh-data.js). A recolha sao milhares de pedidos ao TMDB.
+// O ficheiro guarda todos os combates; o addon so mostra os que tem ID IMDb (sem ele os
+// addons de streams nao encontram nada). Cada atualizacao volta a ler o ID IMDb no TMDB
+// (e procura os que faltam no Cinemeta), por isso os que o ganham aparecem sozinhos.
 function boxingEvents() {
-  return Array.isArray(bakedBoxingEvents) ? bakedBoxingEvents : [];
+  return Array.isArray(bakedBoxingEvents) ? bakedBoxingEvents.filter((e) => e.imdb) : [];
 }
 
-// Top 10 de sempre do boxe (lista escolhida a mao em lib/boxing.js), pela mesma ordem.
+// Top 10 de sempre do boxe (lista escolhida a mao em lib/boxing.js), pela mesma ordem:
+// os 10 primeiros com ID IMDb.
 function boxingTop() {
   const { TOP_ALL_TIME } = require('./boxing');
   const byId = new Map(boxingEvents().map((e) => [e.id, e]));
-  return TOP_ALL_TIME.map((id) => byId.get(id)).filter(Boolean);
+  return TOP_ALL_TIME.map((id) => byId.get(id)).filter(Boolean).slice(0, 10);
 }
 
 // "UFC 330: ..." e tambem "UFC 11.5" (evento proprio, diferente do UFC 11).

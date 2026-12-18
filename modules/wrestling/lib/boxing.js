@@ -59,7 +59,9 @@ const NOT_FIGHTS = new Set([601285]);
 
 // Top 10 de sempre: os combates mais lendarios da historia (ids do TMDB), por ordem.
 // Escolhidos a mao: no TMDB os combates quase nao tem votos, e os mais vistos agora
-// (Jake Paul, YouTubers) nao sao os melhores de sempre.
+// (Jake Paul, YouTubers) nao sao os melhores de sempre. A lista e mais longa que 10:
+// mostram-se os 10 primeiros com ID IMDb (os que tem streams). Quando a atualizacao
+// diaria encontra o ID de um classico, ele entra sozinho no lugar dele.
 const TOP_ALL_TIME = [
   86164, // Muhammad Ali vs. Joe Frazier I (1971), "O Combate do Seculo"
   268633, // Foreman vs. Ali (1974), "Rumble in the Jungle"
@@ -68,9 +70,21 @@ const TOP_ALL_TIME = [
   86421, // Sugar Ray Leonard vs. Thomas Hearns I (1981), "The Showdown"
   281999, // Mike Tyson vs. Buster Douglas (1990), a maior surpresa da historia
   86015, // Marvin Hagler vs. Sugar Ray Leonard (1987), "The Super Fight"
+  409389, // Mike Tyson vs. Evander Holyfield I (1996)
+  86163, // Mike Tyson vs. Evander Holyfield II (1997), "The Bite Fight"
   857157, // Diego Corrales vs. Jose Luis Castillo I (2005)
   848245, // Tyson Fury vs. Deontay Wilder III (2021)
   329648, // Mayweather vs. Pacquiao (2015), "The Fight of the Century"
+  86160, // Lennox Lewis vs. Mike Tyson (2002)
+  811558, // Anthony Joshua vs. Wladimir Klitschko (2017)
+  857142, // Oscar De La Hoya vs. Felix Trinidad (1999)
+  548551, // Canelo Alvarez vs. Gennady Golovkin II (2018)
+  86035, // Manny Pacquiao vs. Ricky Hatton (2009)
+  63802, // Pacquiao vs. Morales III (2006)
+  355520, // Rocky Marciano vs. Jersey Joe Walcott II (1953)
+  1073092, // Joe Frazier vs. George Foreman (1973)
+  703166, // Evander Holyfield vs. George Foreman (1991)
+  1023118, // Muhammad Ali vs. Ken Norton III (1976)
 ];
 
 // E boxe? `raw`: ficha do TMDB em ingles com keywords e produtoras.
