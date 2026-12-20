@@ -70,6 +70,7 @@ const CORS = {
 //   r  ordem das filas do ecrã inicial: chaves de rowKey() ("epocas:movie", "tmdb:top10:series", "sagas:marvel",
 //      "wrestling:ufc"; "epocas", "tmdb:top10", "sagas" e "wrestling", dos links antigos, valem por todas
 //      as filas desse grupo)
+//   dd 0 = sem a fila "Documentários · Destaques"
 //   dt ordem dos separadores do Descobrir: chaves de DISCOVER_KEYS
 //   mk módulos que existiam quando o link foi gerado (os que vierem depois ficam ligados sozinhos)
 function defaultConfig() {
@@ -83,6 +84,7 @@ function defaultConfig() {
     s: { h: [] },
     w: { c: wrestlingCatalogs.defaultTokens(), l: 'fight', h: [] },
     r: [],
+    dd: 1,
     dt: [],
   };
 }
@@ -123,7 +125,14 @@ function decodeConfig(raw, acceptLanguage) {
       config.t.c = tmdbCatalogs.KINDS.filter((k) => json.t.c.includes(k) || !known.includes(k));
     }
     if (json.s && Array.isArray(json.s.h)) config.s.h = json.s.h.map(String);
-    if (Array.isArray(json.r)) config.r = json.r.map(String).slice(0, 300);
+    if (Array.isArray(json.r)) {
+      config.r = json.r.map(String).slice(0, 300);
+      // Links de antes do "Documentários · Destaques": fica antes do Desporto de Luta, se este
+      // estiver no fim (se a pessoa o pôs mais acima, fica a seguir às filas da lista).
+      const fight = config.r.findLastIndex((k) => !/^(luta|wrestling)(:|$)/.test(k)) + 1;
+      if (fight > 0 && fight < config.r.length && !config.r.includes(DOCS_HIGHLIGHTS_KEY)) config.r.splice(fight, 0, DOCS_HIGHLIGHTS_KEY);
+    }
+    if (json.dd !== undefined) config.dd = Number(json.dd) === 0 ? 0 : 1;
     if (Array.isArray(json.dt)) config.dt = json.dt.map(String).filter((k) => DISCOVER_KEYS.includes(k));
     if (json.w && typeof json.w === 'object') {
       config.w = { ...config.w, ...json.w };
@@ -243,42 +252,52 @@ function homeRule(catalog, home) {
 }
 
 // ---- Destaques do Desporto de Luta ----
-// Uma fila no ecrã inicial com os 7 mais recentes de todas as promoções ligadas (episódios da semana,
-// eventos e UFC), juntos por data. Liga-se e desliga-se na página (w.d = 0 desliga).
+// Uma fila no ecrã inicial com os 12 mais recentes de todas as promoções ligadas, juntos por data. O UFC e
+// o boxe têm 3 lugares cada um: os programas semanais da WWE, AEW e TNA são quase diários e, só pela data,
+// enchiam a fila toda. Liga-se e desliga-se na página (w.d = 0 desliga).
 // Catálogo Completo (toda a base do TMDB): o primeiro do Descobrir.
 const FULL_CATALOG_ID = `${tmdbCatalogs.ID_PREFIX}completo`;
 const HIGHLIGHTS_KEY = 'luta:destaques';
+const DOCS_HIGHLIGHTS_KEY = 'docs:destaques';
 const HIGHLIGHTS_ID = 'fight-destaques';
-const HIGHLIGHTS_SIZE = 7;
+const HIGHLIGHTS_SIZE = 12;
+const HIGHLIGHTS_RESERVED = { ufc: 3, boxe: 3 };
 const HIGHLIGHTS_NAMES = { pt: 'Destaques', en: 'Highlights', es: 'Destacados', fr: 'À la une', it: 'In evidenza', de: 'Highlights' };
 const highlightsName = (lang) => `${fightName(lang)} · ${HIGHLIGHTS_NAMES[lang] || HIGHLIGHTS_NAMES.en}`;
-// Faixa etária no Desporto de Luta: até 6 anos não aparece; até 12, sem o UFC (combates reais).
+const docsHighlightsOn = (config) => on(config, 'docs') && config.dd !== 0;
+// Faixa etária no Desporto de Luta: até 6 anos não aparece; até 12, sem o UFC nem o boxe (combates reais).
 const fightAllowed = (config) => !(config.a && config.a <= 6);
 const ufcAllowed = (config) => !(config.a && config.a <= 12);
 const highlightsOn = (config) => on(config, 'wrestling') && fightAllowed(config) && Number(config.w.d) !== 0;
 const promoOf = (def) => def.promo || (String(def.id).startsWith('ufc') ? 'ufc' : null);
-// Catálogos "últimos dias" de onde vêm os destaques: os das promoções que a pessoa tem ligadas.
+// De onde vêm os destaques: os "últimos dias" das promoções que a pessoa tem ligadas e, no boxe, o "Por
+// ano" (deste ano e do anterior, para janeiro não ficar vazio).
 function highlightSources(config) {
   const promos = new Set(wrestlingCatalogs.CATALOGS.filter((c) => config.w.c.includes(c.token)).map(promoOf).filter(Boolean));
-  if (!ufcAllowed(config)) promos.delete('ufc');
-  return wrestlingCatalogs.CATALOGS.filter((c) => (c.kind === 'recent' || c.kind === 'ufcrecent') && promos.has(promoOf(c))).map((c) => c.id);
+  if (!ufcAllowed(config)) ['ufc', 'boxe'].forEach((p) => promos.delete(p));
+  const year = new Date().getUTCFullYear();
+  return wrestlingCatalogs.CATALOGS.filter((c) => promos.has(promoOf(c))).flatMap((c) => {
+    if (c.kind === 'recent' || c.kind === 'ufcrecent') return [{ id: c.id, promo: promoOf(c), path: c.id }];
+    if (c.promo === 'boxe' && c.kind === 'years') return [year, year - 1].map((y) => ({ id: c.id, promo: 'boxe', path: `${c.id}/genre=${y}` }));
+    return [];
+  });
 }
 const HIGHLIGHTS_CACHE = new Map();
 async function highlightMetas(req, config) {
   const cfg = moduleConfig(config, 'wrestling');
   const today = engine.localToday({ country: config.e.p || 'mundo' }).toISOString().slice(0, 10);
-  const cacheKey = `${cfg}|${config.l}|${today}`;
+  const cacheKey = `${cfg}|${config.l}|${config.a}|${today}`;
   const hit = HIGHLIGHTS_CACHE.get(cacheKey);
   if (hit && hit.expires > Date.now()) return hit.value;
   const lists = await Promise.all(
-    highlightSources(config).map(async (id) => {
-      const out = await capture('wrestling', req, `/${cfg}/catalog/${encodeURIComponent(FIGHT_TYPE)}/fight_${id}.json`);
+    highlightSources(config).map(async ({ id, promo, path }) => {
+      const out = await capture('wrestling', req, `/${cfg}/catalog/${encodeURIComponent(FIGHT_TYPE)}/fight_${path}.json`);
       try {
         const metas = (JSON.parse(out.body).metas || []).filter((m) => m && m.id);
         const shown = fightI18n.metas(fightVisual.decorateCatalog(metas, { catalogId: id, language: config.l, today }), config.l);
         return metas.map((m, i) => {
           const d = String(m.releaseInfo || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-          return { m: shown[i], date: d ? `${d[3]}-${d[2]}-${d[1]}` : '' };
+          return { m: shown[i], promo, date: d ? `${d[3]}-${d[2]}-${d[1]}` : '' };
         });
       } catch {
         return [];
@@ -286,13 +305,16 @@ async function highlightMetas(req, config) {
     }),
   );
   const seen = new Set();
-  const value = lists
+  const recent = lists
     .flat()
     .filter((x) => x.date && x.date <= today)
     .sort((a, b) => b.date.localeCompare(a.date))
-    .filter((x) => !seen.has(x.m.id) && seen.add(x.m.id))
-    .slice(0, HIGHLIGHTS_SIZE)
-    .map((x) => x.m);
+    .filter((x) => !seen.has(x.m.id) && seen.add(x.m.id));
+  // Primeiro os lugares do UFC e do boxe; o resto enche-se com os mais recentes.
+  const chosen = new Set(Object.entries(HIGHLIGHTS_RESERVED).flatMap(([promo, n]) => recent.filter((x) => x.promo === promo).slice(0, n)));
+  const others = recent.filter((x) => !HIGHLIGHTS_RESERVED[x.promo]);
+  for (const x of [...others, ...recent]) if (chosen.size < HIGHLIGHTS_SIZE) chosen.add(x);
+  const value = recent.filter((x) => chosen.has(x)).map((x) => x.m);
   if (HIGHLIGHTS_CACHE.size > 500) HIGHLIGHTS_CACHE.clear();
   HIGHLIGHTS_CACHE.set(cacheKey, { value, expires: Date.now() + 30 * 60 * 1000 });
   return value;
@@ -301,26 +323,30 @@ async function highlightMetas(req, config) {
 // ---- Ordem das filas do ecrã inicial ----
 // Cada fila tem uma chave: "epocas:<tipo>" (Especial da Época), "tmdb:<catálogo>:<tipo>" (Top 10, Popular…;
 // tipo: movie ou series), "sagas:<saga>" (cada saga marcada para o início) e "wrestling:<catálogo>" (cada
-// catálogo de luta marcado). Ordem por defeito: a de ROW_KEYS, que tem o lugar de cada grupo, com os filmes
-// antes das séries (os links antigos também só guardam o grupo).
+// catálogo de luta marcado). Ordem por defeito: Especial da Época, todas as filas de filmes, todas as de
+// séries, as sagas, os Documentários e, por fim, o Desporto de Luta. Os links antigos só guardavam o grupo
+// ("epocas", "tmdb:top10", "sagas"…): vale por todas as filas desse grupo.
+const homeKinds = (type) => tmdbCatalogs.KINDS.filter((k) => !tmdbCatalogs.DISCOVER_ONLY.includes(k) && tmdbCatalogs.typesOf(k).includes(type)).map((k) => `tmdb:${k}:${type}`);
 const ROW_KEYS = [
-  'epocas',
-  ...tmdbCatalogs.KINDS.filter((k) => !tmdbCatalogs.DISCOVER_ONLY.includes(k)).map((k) => `tmdb:${k}`),
+  'epocas:movie',
+  'epocas:series',
+  ...homeKinds('movie'),
+  ...homeKinds('series'),
   'sagas',
+  DOCS_HIGHLIGHTS_KEY,
   HIGHLIGHTS_KEY,
   'wrestling',
 ];
-// A mesma lista com filmes e séries, cada saga e cada catálogo de luta em separado, para a página de configuração.
+// A mesma lista com cada saga e cada catálogo de luta em separado, para a página de configuração.
 const allRowKeys = () =>
   ROW_KEYS.flatMap((key) => {
     if (key === 'sagas') return ['sagas', 'animation'].flatMap((tab) => SAGAS_LIST.filter((s) => s.tab === tab).map((s) => `sagas:${s.key}`));
     if (key === 'wrestling') return wrestlingCatalogs.CATALOGS.map((c) => `wrestling:${c.token}`);
-    if (key === 'epocas') return ['epocas:movie', 'epocas:series'];
-    if (key.startsWith('tmdb:')) return tmdbCatalogs.typesOf(key.slice(5)).map((type) => `${key}:${type}`);
     return key;
   });
 function rowKey(mod, { id: catalogId, type }) {
   if (mod === 'highlights') return HIGHLIGHTS_KEY;
+  if (mod === 'docs') return DOCS_HIGHLIGHTS_KEY;
   if (mod === 'tmdb') return `tmdb:${String(catalogId).slice(tmdbCatalogs.ID_PREFIX.length)}:${type}`;
   if (mod === 'epocas') return `epocas:${type}`;
   if (mod === 'sagas') return `sagas:${String(catalogId).replace(/^saga_/, '')}`;
@@ -329,11 +355,16 @@ function rowKey(mod, { id: catalogId, type }) {
 }
 // Ordena as filas pela ordem escolhida; as que não estão na lista ficam depois, pela ordem por defeito.
 function orderRows(rows, order) {
-  const wanted = [...(Array.isArray(order) ? order : []), ...ROW_KEYS];
+  const wanted = Array.isArray(order) ? order : [];
+  const find = (list, key) => {
+    const own = list.indexOf(key);
+    return own === -1 ? list.indexOf(key.slice(0, key.lastIndexOf(':'))) : own;
+  };
   const rank = (key) => {
-    const own = wanted.indexOf(key);
-    const i = own === -1 ? wanted.indexOf(key.slice(0, key.lastIndexOf(':'))) : own;
-    return i === -1 ? wanted.length : i;
+    const chosen = find(wanted, key);
+    if (chosen !== -1) return chosen;
+    const i = find(ROW_KEYS, key);
+    return wanted.length + (i === -1 ? ROW_KEYS.length : i);
   };
   return [...rows].sort((a, b) => rank(a.key) - rank(b.key) || a.index - b.index).map((r) => r.c);
 }
@@ -435,7 +466,7 @@ function build(rawConfig, config, origin) {
     wrestlingManifest = { ...wrestlingManifest, types: wrestlingManifest.types.map(rename) };
     if (highlightsOn(config)) add('highlights', [{ id: HIGHLIGHTS_ID, type: config.w.l === 'classic' ? 'movie' : fightName(config.l), name: highlightsName(config.l), extra: [] }]);
   }
-  if (on(config, 'docs')) add('docs', docsCatalogs.catalogs(config.l, config.a));
+  if (on(config, 'docs')) add('docs', [...docsCatalogs.catalogs(config.l, config.a), ...(docsHighlightsOn(config) ? [docsCatalogs.highlightsCatalog(config.l)] : [])]);
 
   // Fichas: de todos os filmes e séries "tt…" (TMDB e, se faltar, Cinemeta) e dos eventos de luta.
   // Streams: só os do Desporto de Luta.
@@ -714,7 +745,7 @@ async function requestHandler(req, res) {
     if (!mod) return notFound(res);
     const extra = segments.length === 4 ? parseExtra(segments[3].replace(/\.json$/, '')) : {};
     if (mod === 'highlights') {
-      // Sempre os mesmos 7: as páginas seguintes vêm vazias.
+      // Sempre os mesmos: as páginas seguintes vêm vazias.
       const metas = Number(extra.skip) > 0 ? [] : await highlightMetas(req, config);
       return send(res, 200, JSON.stringify({ metas, cacheMaxAge: 1800 }), 'application/json; charset=utf-8', 1800);
     }
@@ -741,8 +772,9 @@ async function requestHandler(req, res) {
     if (mod === 'docs' || mod === 'tmdb') {
       try {
         // Documentários: do TMDB na hora (3 horas de cache), o que o TMDB acrescenta aparece sozinho.
-        const metas = mod === 'docs' ? await docsCatalogs.catalogMetas(id, extra, tmdbContext(config)) : await tmdbCatalogs.catalogMetas(id, type, extra, tmdbContext(config));
-        const maxAge = mod === 'docs' ? 10800 : untilMidnight;
+        const isRow = id === docsCatalogs.HIGHLIGHTS_ID;
+        const metas = isRow ? (Number(extra.skip) > 0 ? [] : await docsCatalogs.highlightMetas(tmdbContext(config))) : mod === 'docs' ? await docsCatalogs.catalogMetas(id, extra, tmdbContext(config)) : await tmdbCatalogs.catalogMetas(id, type, extra, tmdbContext(config));
+        const maxAge = mod === 'docs' && !isRow ? 10800 : untilMidnight;
         return send(res, 200, JSON.stringify({ metas, cacheMaxAge: maxAge }), 'application/json; charset=utf-8', maxAge);
       } catch (err) {
         // O TMDB falhou: erro temporário, sem cache (uma lista vazia faria a app dar a lista por acabada).

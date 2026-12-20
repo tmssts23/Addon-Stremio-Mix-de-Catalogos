@@ -88,7 +88,7 @@ const catUrl = (cfg, c, extra) =>
     assert.strictEqual(bump('2.2.9', 'minor'), '2.3.0');
   });
 
-  await test('fila de Destaques do Desporto de Luta (ligada por defeito, 7 no máximo)', async () => {
+  await test('fila de Destaques do Desporto de Luta (ligada por defeito, 12 no máximo, com UFC e boxe)', async () => {
     const row = manifest.catalogs.find((c) => c.id === 'fight-destaques');
     assert.ok(row, 'sem a fila de Destaques');
     assert.strictEqual(row.name, 'Desporto de Luta · Destaques');
@@ -96,8 +96,17 @@ const catUrl = (cfg, c, extra) =>
     const off = await json(`/${enc({ l: 'pt', e: { p: 'pt' }, w: { d: 0 } })}/manifest.json`);
     assert.ok(!off.catalogs.some((c) => c.id === 'fight-destaques'));
     const { metas } = await json(catUrl(ALL, row));
-    assert.ok(Array.isArray(metas) && metas.length <= 7);
-    const page2 = await json(catUrl(ALL, row, 'skip=7'));
+    assert.ok(Array.isArray(metas) && metas.length <= 12);
+    // O boxe tem lugar marcado: os 3 combates mais recentes já realizados. Até aos 12 anos não aparece.
+    const held = require('../modules/wrestling/lib/store').boxingHeld().sort((a, b) => b.date.localeCompare(a.date));
+    const boxing = new Set(held.map((e) => e.imdb));
+    const shown = metas.filter((m) => boxing.has(m.id));
+    assert.ok(shown.length >= 3 && held.filter((e) => e.date > held[2].date).every((e) => shown.some((m) => m.id === e.imdb)), metas.map((m) => m.name).join());
+    const days = metas.map((m) => m.releaseInfo.split('/').reverse().join('-'));
+    assert.deepStrictEqual(days, [...days].sort().reverse(), 'por data');
+    const kids = enc({ l: 'pt', e: { p: 'pt' }, a: 12 });
+    assert.ok(!(await json(catUrl(kids, row))).metas.some((m) => boxing.has(m.id)));
+    const page2 = await json(catUrl(ALL, row, 'skip=12'));
     assert.strictEqual(page2.metas.length, 0);
     // A ordem escolhida também vale para esta fila.
     const first = await json(`/${enc({ l: 'pt', e: { p: 'pt' }, r: ['luta:destaques'] })}/manifest.json`);
@@ -178,8 +187,48 @@ const catUrl = (cfg, c, extra) =>
     assert.deepStrictEqual((await rows(['tmdb:popular'])).slice(0, 2), ['tmdbcat-popular:movie', 'tmdbcat-popular:series']);
     // A ordem por defeito da página é a do addon.
     const page = hub.allRowKeys().filter((k) => /^(tmdb|epocas):/.test(k));
-    const byDefault = (await rows([])).filter((x) => !x.startsWith('fight-')).map((x) => x.replace(/^tmdbcat-/, 'tmdb:').replace(/^especial-epoca/, 'epocas'));
+    const byDefault = (await rows([])).filter((x) => !/^(fight|docs)-/.test(x)).map((x) => x.replace(/^tmdbcat-/, 'tmdb:').replace(/^especial-epoca/, 'epocas'));
     assert.deepStrictEqual(byDefault, page);
+  });
+
+  await test('ordem por defeito: época, filmes, séries, sagas, documentários e luta', async () => {
+    const group = (c) => (c.id === 'especial-epoca' ? 0 : /^tmdbcat-/.test(c.id) ? (c.type === 'movie' ? 1 : 2) : /^saga_/.test(c.id) ? 3 : c.id === 'docs-destaques' ? 4 : c.id === 'fight-destaques' ? 5 : 6);
+    const groups = homeRows(await json(`/${enc({ l: 'pt', s: { h: ['marvel'] }, w: { h: ['ufc', 'boxesoon'] } })}/manifest.json`)).map(group);
+    assert.deepStrictEqual(groups, [...groups].sort());
+    assert.deepStrictEqual([...new Set(groups)], [0, 1, 2, 3, 4, 5, 6]);
+    // Link com ordem própria, de antes dos Documentários · Destaques: entra antes da luta.
+    const old = homeRows(await json(`/${enc({ l: 'pt', r: ['tmdb:popular', 'epocas', 'luta:destaques'] })}/manifest.json`)).map((c) => c.id);
+    assert.deepStrictEqual(old.slice(0, 6), ['tmdbcat-popular', 'tmdbcat-popular', 'especial-epoca', 'especial-epoca', 'docs-destaques', 'fight-destaques']);
+  });
+
+  await test('Documentários · Destaques: 10 por dia, filmes e séries, e erro sem cache se o TMDB falhar', async () => {
+    const docs = require('../lib/docs-catalogs');
+    const realFetch = globalThis.fetch;
+    const reply = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
+    let calls = 0;
+    globalThis.fetch = async (url) => {
+      calls++;
+      const { pathname, searchParams } = new URL(String(url));
+      const tv = /\/tv/.test(pathname);
+      if (pathname.includes('/discover/')) {
+        assert.strictEqual(searchParams.get('with_genres'), '99');
+        return reply({ total_pages: 1, results: Array.from({ length: 20 }, (_, i) => ({ id: (tv ? 980100 : 980000) + i, [tv ? 'name' : 'title']: `Doc ${i}`, [tv ? 'first_air_date' : 'release_date']: '2026-01-02', poster_path: '/p.jpg' })) });
+      }
+      return reply({ imdb_id: `tt${/(\d+)\/external_ids/.exec(pathname)[1]}` });
+    };
+    try {
+      const ctx = { key: 'teste-docs', language: 'pt-PT', day: '2026-12-20' };
+      const a = await docs.highlightMetas(ctx);
+      assert.strictEqual(a.length, 10);
+      assert.deepStrictEqual([...new Set(a.map((m) => m.type))].sort(), ['movie', 'series']);
+      assert.ok(calls <= 45, `${calls} pedidos`);
+      const b = await docs.highlightMetas({ ...ctx, day: '2026-12-21' });
+      assert.ok(!b.some((m) => a.some((x) => x.id === m.id)), 'muda todos os dias');
+      globalThis.fetch = async () => reply({}, 503);
+      await assert.rejects(docs.highlightMetas({ ...ctx, language: 'it-IT' }), (e) => e.tmdbUnavailable === true);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   await test('nenhum nome de catálogo diz de onde vêm os dados', async () => {
@@ -482,10 +531,10 @@ const catUrl = (cfg, c, extra) =>
     for (const layout of ['fight', 'classic']) {
       const none = await json(`/${enc({ l: 'pt', m: ['wrestling'], w: { l: layout } })}/manifest.json`);
       // Só a fila de Destaques (que se liga à parte).
-      assert.deepStrictEqual(none.catalogs.filter((c) => !c.extra.some((e) => e.isRequired)).map((c) => c.id), ['fight-destaques'], `${layout}: nenhum no início`);
+      assert.deepStrictEqual(none.catalogs.filter((c) => !c.extra.some((e) => e.isRequired)).map((c) => c.id), ['docs-destaques', 'fight-destaques'], `${layout}: nenhum no início`);
       const cfg = enc({ l: 'pt', m: ['wrestling'], w: { l: layout, h: ['wwe', 'wweano'] } });
       const some = await json(`/${cfg}/manifest.json`);
-      const home = some.catalogs.filter((c) => !c.extra.some((e) => e.isRequired) && c.id !== 'fight-destaques');
+      const home = some.catalogs.filter((c) => !c.extra.some((e) => e.isRequired) && !/^(fight|docs)-destaques$/.test(c.id));
       assert.strictEqual(home.length, 2, `${layout}: 2 no início`);
       for (const c of home) {
         const { metas } = await json(`/${cfg}/catalog/${encodeURIComponent(c.type)}/${c.id}.json`);
@@ -502,13 +551,15 @@ const catUrl = (cfg, c, extra) =>
   await test('Documentários: separador próprio com filmes e séries, "Todos os géneros" em primeiro', async () => {
     const m = await json(`/${enc({ l: 'pt' })}/manifest.json`);
     const docs = m.catalogs.filter((c) => c.type === 'Documentários');
-    assert.deepStrictEqual(docs.map((c) => c.id).sort(), ['docs-filmes', 'docs-series']);
-    for (const c of docs) {
+    assert.deepStrictEqual(docs.map((c) => c.id).sort(), ['docs-destaques', 'docs-filmes', 'docs-series']);
+    for (const c of docs.filter((x) => x.id !== 'docs-destaques')) {
       const g = c.extra.find((e) => e.name === 'genre');
       assert.ok(g.isRequired && g.options[0] === 'Todos os géneros', c.id);
       assert.ok(g.options.includes('2.ª Guerra Mundial') && g.options.includes('Guerra do Vietname'), c.id);
     }
-    assert.ok(!homeRows(m).some((c) => c.type === 'Documentários'), 'não vai para o ecrã inicial');
+    assert.deepStrictEqual(homeRows(m).filter((c) => c.type === 'Documentários').map((c) => c.name), ['Documentários · Destaques'], 'só os Destaques no início');
+    const noRow = await json(`/${enc({ l: 'pt', dd: 0 })}/manifest.json`);
+    assert.ok(!homeRows(noRow).some((c) => c.type === 'Documentários') && noRow.catalogs.some((c) => c.id === 'docs-filmes'));
     const en = await json(`/${enc({ l: 'en' })}/manifest.json`);
     assert.ok(en.catalogs.some((c) => c.type === 'Documentaries' && c.extra[0].options[0] === 'All genres'));
     const off = await json(`/${enc({ l: 'pt', m: ['tmdb'], mk: ['epocas', 'tmdb', 'sagas', 'wrestling', 'docs'] })}/manifest.json`);
