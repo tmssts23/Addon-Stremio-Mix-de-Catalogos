@@ -16,6 +16,7 @@ const { renderHubPage } = require('./lib/hub-page');
 const { LOGO_SVG } = require('./lib/pages');
 
 let sagas = require('./modules/sagas');
+const SAGAS_LIST = require('./modules/sagas/lib/sagas');
 let wrestling = require('./modules/wrestling');
 const fightVisual = require('./lib/fight-visual');
 const fightI18n = require('./lib/fight-i18n');
@@ -66,7 +67,8 @@ const CORS = {
 //   s  { h sagas no ecrã inicial }
 //   w  { c catálogos de wrestling, l "fight" (separador próprio) | "classic" (Filmes e Séries),
 //        h catálogos de wrestling também no ecrã inicial, d 0 = sem a fila de Destaques }
-//   r  ordem das filas do ecrã inicial: chaves de rowKey() ("epocas", "tmdb:top10", "sagas", "wrestling")
+//   r  ordem das filas do ecrã inicial: chaves de rowKey() ("epocas", "tmdb:top10", "sagas:marvel", "wrestling:ufc";
+//      "sagas" e "wrestling", dos links antigos, valem por todas as filas desse grupo)
 //   dt ordem dos separadores do Descobrir: chaves de DISCOVER_KEYS
 //   mk módulos que existiam quando o link foi gerado (os que vierem depois ficam ligados sozinhos)
 function defaultConfig() {
@@ -120,7 +122,7 @@ function decodeConfig(raw, acceptLanguage) {
       config.t.c = tmdbCatalogs.KINDS.filter((k) => json.t.c.includes(k) || !known.includes(k));
     }
     if (json.s && Array.isArray(json.s.h)) config.s.h = json.s.h.map(String);
-    if (Array.isArray(json.r)) config.r = json.r.map(String).slice(0, 50);
+    if (Array.isArray(json.r)) config.r = json.r.map(String).slice(0, 300);
     if (Array.isArray(json.dt)) config.dt = json.dt.map(String).filter((k) => DISCOVER_KEYS.includes(k));
     if (json.w && typeof json.w === 'object') {
       config.w = { ...config.w, ...json.w };
@@ -296,9 +298,10 @@ async function highlightMetas(req, config) {
 }
 
 // ---- Ordem das filas do ecrã inicial ----
-// Cada fila tem uma chave: "epocas" (Especial da Época), "tmdb:<catálogo>" (Top 10, Popular…), "sagas"
-// (as sagas marcadas para o início) e "wrestling" (os catálogos de luta marcados). Os filmes e as séries
-// da mesma fila ficam juntos. Ordem por defeito: a de ROW_KEYS.
+// Cada fila tem uma chave: "epocas" (Especial da Época), "tmdb:<catálogo>" (Top 10, Popular…), "sagas:<saga>"
+// (cada saga marcada para o início) e "wrestling:<catálogo>" (cada catálogo de luta marcado). Os filmes e
+// as séries da mesma fila ficam juntos. Ordem por defeito: a de ROW_KEYS, onde "sagas" e "wrestling" são o
+// lugar do grupo todo (os links antigos também só guardam o grupo).
 const ROW_KEYS = [
   'epocas',
   ...tmdbCatalogs.KINDS.filter((k) => !tmdbCatalogs.DISCOVER_ONLY.includes(k)).map((k) => `tmdb:${k}`),
@@ -306,16 +309,26 @@ const ROW_KEYS = [
   HIGHLIGHTS_KEY,
   'wrestling',
 ];
+// A mesma lista com cada saga e cada catálogo de luta em separado, para a página de configuração.
+const allRowKeys = () =>
+  ROW_KEYS.flatMap((key) => {
+    if (key === 'sagas') return ['sagas', 'animation'].flatMap((tab) => SAGAS_LIST.filter((s) => s.tab === tab).map((s) => `sagas:${s.key}`));
+    if (key === 'wrestling') return wrestlingCatalogs.CATALOGS.map((c) => `wrestling:${c.token}`);
+    return key;
+  });
 function rowKey(mod, catalogId) {
   if (mod === 'highlights') return HIGHLIGHTS_KEY;
   if (mod === 'tmdb') return `tmdb:${String(catalogId).slice(tmdbCatalogs.ID_PREFIX.length)}`;
+  if (mod === 'sagas') return `sagas:${String(catalogId).replace(/^saga_/, '')}`;
+  if (mod === 'wrestling') return `wrestling:${(wrestlingCatalogs.byId(catalogId) || {}).token || ''}`;
   return mod;
 }
 // Ordena as filas pela ordem escolhida; as que não estão na lista ficam depois, pela ordem por defeito.
 function orderRows(rows, order) {
-  const wanted = [...(Array.isArray(order) ? order : []).filter((k) => ROW_KEYS.includes(k)), ...ROW_KEYS];
+  const wanted = [...(Array.isArray(order) ? order : []).filter((k) => ROW_KEYS.includes(k) || /^(sagas|wrestling):/.test(k)), ...ROW_KEYS];
   const rank = (key) => {
-    const i = wanted.indexOf(key);
+    const own = wanted.indexOf(key);
+    const i = own === -1 ? wanted.indexOf(key.split(':')[0]) : own;
     return i === -1 ? wanted.length : i;
   };
   return [...rows].sort((a, b) => rank(a.key) - rank(b.key) || a.index - b.index).map((r) => r.c);
@@ -679,7 +692,7 @@ async function requestHandler(req, res) {
   const first = segments[0] || '';
 
   if (!first || first === 'configure') {
-    const html = renderHubPage({ origin, config, hasConfig: Boolean(rawConfig), acceptLanguage: req.headers['accept-language'], formatDate: epocas.formatDate, engine, fightName, rowKeys: ROW_KEYS, discoverKeys: DISCOVER_KEYS, modules: MODULES });
+    const html = renderHubPage({ origin, config, hasConfig: Boolean(rawConfig), acceptLanguage: req.headers['accept-language'], formatDate: epocas.formatDate, engine, fightName, rowKeys: allRowKeys(), discoverKeys: DISCOVER_KEYS, modules: MODULES });
     return send(res, 200, html, 'text/html; charset=utf-8', 0);
   }
 
@@ -821,4 +834,4 @@ async function requestHandler(req, res) {
   return notFound(res);
 }
 
-module.exports = { requestHandler, decodeConfig, moduleConfig, defaultConfig, build, MODULES, FIGHT_NAMES, ROW_KEYS, HIGHLIGHTS_KEY, DISCOVER_KEYS };
+module.exports = { requestHandler, decodeConfig, moduleConfig, defaultConfig, build, MODULES, FIGHT_NAMES, ROW_KEYS, allRowKeys, HIGHLIGHTS_KEY, DISCOVER_KEYS };

@@ -33,7 +33,7 @@ let remainingPortRetries = MAX_PORT_RETRIES;
 
 const ADDON_ID = 'pt.wrestling-ufc-eventos';
 const ADDON_NAME = 'Wrestling & UFC — Eventos (WWE, AEW, TNA, UFC)';
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 
 // Verificacao do addon no stremio-addons.net.
 const STREMIO_ADDONS_CONFIG = {

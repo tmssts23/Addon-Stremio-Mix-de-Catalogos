@@ -147,6 +147,29 @@ const catUrl = (cfg, c, extra) =>
     assert.strictEqual(homeRows(bad)[0].id, 'especial-epoca');
   });
 
+  await test('ordem do início: cada saga e cada catálogo de luta em separado', async () => {
+    const w = { h: ['ufc', 'boxesoon'] };
+    const s = { h: ['harry-potter', 'marvel'] };
+    const order = async (r) => homeRows(await json(`/${enc({ l: 'pt', e: { p: 'pt' }, w, s, r })}/manifest.json`)).map((c) => c.id);
+    const ids = await order(['wrestling:boxesoon', 'sagas:harry-potter', 'epocas', 'wrestling:ufc', 'sagas:marvel']);
+    const at = (id) => ids.findIndex((x) => x === id);
+    assert.strictEqual(ids[0], 'fight_boxe_soon');
+    assert.strictEqual(ids[1], 'saga_harry-potter');
+    assert.ok(ids[2] === 'especial-epoca' && at('fight_ufc_events') > 2 && at('saga_marvel') === at('fight_ufc_events') + 1, ids.join());
+    // Links antigos: "wrestling" e "sagas" valem pelo grupo todo.
+    const old = await order(['wrestling', 'sagas', 'epocas']);
+    assert.deepStrictEqual(old.slice(0, 2).sort(), ['fight_boxe_soon', 'fight_ufc_events']);
+    assert.deepStrictEqual(old.slice(2, 4).sort(), ['saga_harry-potter', 'saga_marvel']);
+    // A ordem por defeito da página é a do manifest (com tudo marcado).
+    const keys = hub.allRowKeys();
+    const tokens = keys.filter((k) => k.startsWith('wrestling:')).map((k) => k.slice(10));
+    const sagaKeys = keys.filter((k) => k.startsWith('sagas:')).map((k) => k.slice(6));
+    const all = homeRows(await json(`/${enc({ l: 'pt', w: { c: tokens, h: tokens }, s: { h: sagaKeys } })}/manifest.json`)).map((c) => c.id);
+    const { CATALOGS } = require('../modules/wrestling/lib/catalogs');
+    assert.deepStrictEqual(all.filter((id) => id.startsWith('saga_')), sagaKeys.map((k) => `saga_${k}`));
+    assert.deepStrictEqual(all.filter((id) => id.startsWith('fight_')), tokens.map((t) => `fight_${CATALOGS.find((c) => c.token === t).id}`));
+  });
+
   await test('nenhum nome de catálogo diz de onde vêm os dados', async () => {
     const withKey = await json(`/${enc({ l: 'pt', k: 'chave-de-teste' })}/manifest.json`);
     const names = withKey.catalogs.map((c) => c.name).join(' | ');
@@ -201,6 +224,25 @@ const catUrl = (cfg, c, extra) =>
     assert.ok(meta && meta.name === metas[0].name && /Boxe/.test(meta.description));
     const { streams } = await json(`/${ALL}/stream/${metas[0].type}/${encodeURIComponent(metas[0].id)}.json`);
     assert.ok(streams.some((x) => /DAZN/.test(x.name)));
+  });
+
+  await test('boxe: Por ano só com combates já realizados, os outros só no Brevemente', async () => {
+    const { boxingHeld, boxingSoon } = require('../modules/wrestling/lib/store');
+    const now = Date.now();
+    const today = new Date(now).toISOString().slice(0, 10);
+    const held = boxingHeld(now);
+    assert.ok(held.length > 100 && held.every((e) => e.imdb && e.date < today));
+    const soon = new Set(boxingSoon(now).map((e) => e.id));
+    assert.ok(!held.some((e) => soon.has(e.id)), 'nenhum nos dois');
+    // No dia do combate está no Brevemente; no dia seguinte passa para o Por ano.
+    const fight = held[0];
+    const onDay = Date.parse(`${fight.date}T12:00:00Z`);
+    assert.ok(boxingSoon(onDay).some((e) => e.id === fight.id) && !boxingHeld(onDay).some((e) => e.id === fight.id));
+    assert.ok(!boxingSoon(onDay + 86400000).some((e) => e.id === fight.id) && boxingHeld(onDay + 86400000).some((e) => e.id === fight.id));
+    const c = manifest.catalogs.find((x) => x.id === 'fight_boxe_years');
+    const { metas } = await json(catUrl(ALL, c, `genre=${today.slice(0, 4)}`));
+    const dates = metas.map((m) => String(m.releaseInfo).split('/').reverse().join('-')).filter((d) => /^\d{4}-/.test(d));
+    assert.ok(dates.every((d) => d < today), dates.join());
   });
 
   await test('boxe: IDs da lista do IMDb só quando é mesmo o combate', async () => {

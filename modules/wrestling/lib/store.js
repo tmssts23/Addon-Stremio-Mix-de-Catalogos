@@ -573,6 +573,13 @@ function boxingEvents() {
   return allBoxingEvents().filter((e) => e.imdb);
 }
 
+// Por ano: so os combates ja realizados (ate ontem). Os de hoje e os agendados estao so no
+// Brevemente, para cada combate estar apenas num dos dois.
+function boxingHeld(now = Date.now()) {
+  const today = new Date(now).toISOString().slice(0, 10);
+  return boxingEvents().filter((e) => e.date && e.date < today);
+}
+
 // Brevemente: combates de hoje ate daqui a um ano, do mais proximo para o mais distante.
 // Aqui entram tambem os que nao tem ID IMDb: ainda nao ha streams para nenhum e o ID so
 // costuma aparecer perto da data. Depois do combate, so fica (em "Por ano") quem o tiver.
@@ -635,7 +642,7 @@ function dedupeNumbered(events) {
 // pelo TMDB. O ano corrente entra sempre e e o primeiro (abre por omissao); anos
 // futuros ficam de fora ate chegarem (os eventos agendados estao no catalogo principal).
 function eventYears(promoKey) {
-  const list = promoKey === 'ufc' ? bakedEvents() : promoKey === 'boxe' ? boxingEvents() : baked(promoKey).movies;
+  const list = promoKey === 'ufc' ? bakedEvents() : promoKey === 'boxe' ? boxingHeld() : baked(promoKey).movies;
   const current = new Date().getUTCFullYear();
   const years = new Set([current]);
   for (const event of list) {
@@ -678,7 +685,7 @@ async function episodesInYear(tvId, year, client) {
 // agendados no fim.
 async function eventsInYear(promoKey, year, client) {
   const events =
-    promoKey === 'ufc' ? await ufcEvents(client) : promoKey === 'boxe' ? boxingEvents() : (await promotionData(promoKey, client)).movies;
+    promoKey === 'ufc' ? await ufcEvents(client) : promoKey === 'boxe' ? boxingHeld() : (await promotionData(promoKey, client)).movies;
   return pastFirst(events.filter((event) => String(event.date || '').startsWith(`${year}-`)));
 }
 
@@ -764,6 +771,7 @@ module.exports = {
   boxingEvents,
   boxingTop,
   boxingSoon,
+  boxingHeld,
   topEvents,
   eventYears,
   eventsInYear,
