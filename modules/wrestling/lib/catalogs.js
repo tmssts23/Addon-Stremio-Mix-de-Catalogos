@@ -168,6 +168,16 @@ const CATALOGS = [
     byDefault: true,
   },
   {
+    token: 'boxesoon',
+    id: 'boxe_soon',
+    type: 'movie',
+    kind: 'soon',
+    promo: 'boxe',
+    name: 'Boxe — Brevemente',
+    label: 'Boxe — combates agendados para os próximos 12 meses, do mais próximo para o mais distante',
+    byDefault: true,
+  },
+  {
     token: 'boxeano',
     id: 'boxe_years',
     type: 'movie',
@@ -220,6 +230,7 @@ const EN_TEXT = {
   ufctop: ['UFC — Top 10 Events', 'UFC — the 10 featured numbered events (Discover only)'],
   ufcshows: ['UFC — Shows & Documentaries', 'UFC — series and shows (Fight Night, TUF, documentaries)'],
   boxetop: ['Boxing — All-Time Top 10 Fights', 'Boxing — the 10 most legendary fights in history (Ali vs. Frazier, Hagler vs. Hearns…) (Discover only)'],
+  boxesoon: ['Boxing — Coming Soon', 'Boxing — fights scheduled for the next 12 months, soonest first'],
   boxeano: ['Boxing — Fights by Year', 'Boxing — fights (Canelo, Fury, Usyk…) in one folder per year (Discover only)'],
 };
 
@@ -268,6 +279,7 @@ const SHORT_NAMES = {
   ufc7: 'UFC · Últimos 7 eventos',
   ufcfn: 'UFC · Fight Night',
   ufcshows: 'UFC · Programas',
+  boxesoon: 'Boxe · Brevemente',
   boxeano: 'Boxe · Por ano',
   boxetop: 'Boxe · Top 10 de sempre',
 };

@@ -16,6 +16,7 @@ const path = require('path');
 const tmdb = require('../lib/tmdb');
 const store = require('../lib/store');
 const imdbids = require('../lib/imdbids');
+const imdbdataset = require('../lib/imdbdataset');
 const documentaries = require('../lib/documentaries');
 const boxing = require('../lib/boxing');
 const { PROMOTIONS, WRESTLING_KEYS } = require('../lib/promotions');
@@ -115,10 +116,20 @@ async function refreshBoxing() {
   // IDs IMDb guardados antes (a pesquisa no Cinemeta e lenta) e, para os que faltam, pelo nome.
   const before = new Map(anterior.filter((e) => e.imdb).map((e) => [e.id, e.imdb]));
   let movies = list.map((e) => (e.imdb || !before.has(e.id) ? e : { ...e, imdb: before.get(e.id) }));
+  // Primeiro a lista oficial de titulos do IMDb (a mais completa); se falhar, segue sem ela.
+  try {
+    const r = await imdbdataset.fillBoxing(movies);
+    movies = r.movies;
+    console.log(`  ids IMDb pela lista do IMDb -> ${r.encontrados} novos`);
+  } catch (err) {
+    console.log(`  lista do IMDb indisponivel (${err.message}): ficam os ids que ja havia`);
+  }
   const semId = movies.filter((m) => !m.imdb).length;
   if (semId) {
+    const usados = new Set(movies.map((m) => m.imdb).filter(Boolean));
     const r = await imdbids.fillMissing(movies, 'boxe');
-    movies = r.movies;
+    // Um id que ja e de outro combate (a mesma luta com duas fichas no TMDB) nao se repete.
+    movies = r.movies.map((m, i) => (!movies[i].imdb && usados.has(m.imdb) ? movies[i] : m));
     console.log(`  ids IMDb pelo Cinemeta -> ${r.encontrados} de ${semId} em falta`);
   }
   console.log(`  ${movies.length} combates (${movies[movies.length - 1].date} a ${movies[0].date}) | IMDb ${movies.filter((m) => m.imdb).length} | ${resumo(movies)}`);

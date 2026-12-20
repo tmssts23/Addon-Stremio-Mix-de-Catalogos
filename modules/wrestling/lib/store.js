@@ -333,7 +333,7 @@ async function findMovie(movieId, client, { allowRemote = true } = {}) {
   const events = await ufcEvents(client);
   const inUfc = events.find((m) => m.id === id);
   if (inUfc) return { movie: inUfc, promoKey: 'ufc' };
-  const inBoxing = boxingEvents().find((m) => m.id === id);
+  const inBoxing = allBoxingEvents().find((m) => m.id === id);
   if (inBoxing) return { movie: inBoxing, promoKey: 'boxe' };
   const tmdbApi = allowRemote ? api(client) : null;
   if (!tmdbApi) return null;
@@ -565,8 +565,25 @@ function bakedEvents() {
 // O ficheiro guarda todos os combates; o addon so mostra os que tem ID IMDb (sem ele os
 // addons de streams nao encontram nada). Cada atualizacao volta a ler o ID IMDb no TMDB
 // (e procura os que faltam no Cinemeta), por isso os que o ganham aparecem sozinhos.
+function allBoxingEvents() {
+  return Array.isArray(bakedBoxingEvents) ? bakedBoxingEvents : [];
+}
+
 function boxingEvents() {
-  return Array.isArray(bakedBoxingEvents) ? bakedBoxingEvents.filter((e) => e.imdb) : [];
+  return allBoxingEvents().filter((e) => e.imdb);
+}
+
+// Brevemente: combates de hoje ate daqui a um ano, do mais proximo para o mais distante.
+// Aqui entram tambem os que nao tem ID IMDb: ainda nao ha streams para nenhum e o ID so
+// costuma aparecer perto da data. Depois do combate, so fica (em "Por ano") quem o tiver.
+const BOXING_SOON_DAYS = 365;
+function boxingSoon(now = Date.now()) {
+  const day = (offset) => new Date(now + offset * 24 * HOUR).toISOString().slice(0, 10);
+  const from = day(0);
+  const to = day(BOXING_SOON_DAYS);
+  return allBoxingEvents()
+    .filter((e) => e.date && e.date >= from && e.date <= to)
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // Top 10 de sempre do boxe (lista escolhida a mao em lib/boxing.js), pela mesma ordem:
@@ -746,6 +763,7 @@ module.exports = {
   fetchUfcEvents,
   boxingEvents,
   boxingTop,
+  boxingSoon,
   topEvents,
   eventYears,
   eventsInYear,

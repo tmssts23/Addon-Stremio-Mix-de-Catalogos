@@ -33,7 +33,7 @@ let remainingPortRetries = MAX_PORT_RETRIES;
 
 const ADDON_ID = 'pt.wrestling-ufc-eventos';
 const ADDON_NAME = 'Wrestling & UFC — Eventos (WWE, AEW, TNA, UFC)';
-const VERSION = '1.3.1';
+const VERSION = '1.5.0';
 
 // Verificacao do addon no stremio-addons.net.
 const STREMIO_ADDONS_CONFIG = {
@@ -493,6 +493,16 @@ async function topCatalog(def, extra, originBase, client) {
   });
 }
 
+// Boxe, Brevemente: combates agendados para os proximos 12 meses, por ordem de data.
+function soonCatalog(def, extra, originBase) {
+  const search = String(extra.search || '').trim();
+  const list = store.boxingSoon().filter((event) => !search || matchesSearch(event.name, search));
+  return slicePage(list, extra, UFC_PAGE_SIZE).map((event) => {
+    const item = { ...event, kind: 'movie', promoKey: def.promo };
+    return withFallbackPoster(metaBuilder.preview(item, def.promo), originBase, item, def.promo, metaBuilder.ptDate(event.date));
+  });
+}
+
 // Um ano (a "pasta" escolhida no genero): primeiro os programas semanais emitidos nesse
 // ano (Raw, SmackDown, NXT...), cada um so com os episodios desse ano, e depois os
 // eventos. Sem documentarios (tem pasta propria no catalogo principal).
@@ -538,6 +548,7 @@ async function handleCatalog(type, id, extra, originBase, client) {
   if (def.kind === 'ufc' || def.kind === 'ufcfn') return { metas: await ufcCatalog(def, filters, originBase, client) };
   if (def.kind === 'ufcrecent') return { metas: await ufcRecentCatalog(def, filters, originBase, client) };
   if (def.kind === 'top') return { metas: await topCatalog(def, filters, originBase, client) };
+  if (def.kind === 'soon') return { metas: soonCatalog(def, filters, originBase) };
   if (def.kind === 'years') return { metas: await yearCatalog(def, filters, originBase, client) };
   return { metas: [] };
 }

@@ -745,7 +745,9 @@ async function requestHandler(req, res) {
     const def = built.defs.get(key);
     const genreExtra = def && (def.extra || []).find((e) => e.name === 'genre');
     const skip = Math.max(0, parseInt(extra.skip, 10) || 0);
-    if (mod === 'wrestling' && !extra.genre && !extra.search && (!genreExtra || !genreExtra.isRequired) && (skip === 0 || skip === ROTATION_SIZE)) {
+    // O "Brevemente" não roda: fica por ordem de data.
+    const soon = mod === 'wrestling' && (wrestlingCatalogs.byId(id) || {}).kind === 'soon';
+    if (mod === 'wrestling' && !soon && !extra.genre && !extra.search && (!genreExtra || !genreExtra.isRequired) && (skip === 0 || skip === ROTATION_SIZE)) {
       const firstPage = await capture('wrestling', req, `/${cfg}/catalog/${segments[1]}/${segments[2].replace(/\.json$/, '')}.json`);
       let metas = [];
       try {

@@ -203,6 +203,46 @@ const catUrl = (cfg, c, extra) =>
     assert.ok(streams.some((x) => /DAZN/.test(x.name)));
   });
 
+  await test('boxe: IDs da lista do IMDb só quando é mesmo o combate', async () => {
+    const { matchRows } = require('../modules/wrestling/lib/imdbdataset');
+    const ev = (id, date, name) => ({ id, date, name });
+    const row = (id, title, year, type = 'tvEpisode', genres = 'Sport') => [id, type, title, title, '0', String(year), '\\N', '\\N', genres];
+    const { found } = matchRows(
+      [ev(1, '2024-05-18', 'Tyson Fury vs. Oleksandr Usyk'), ev(2, '2024-12-21', 'Oleksandr Usyk vs. Tyson Fury II'), ev(3, '1972-11-22', 'Muhammad Ali vs. Bob Foster'), ev(4, '2023-01-28', 'Artur Beterbiev vs. Anthony Yarde'), ev(5, '2020-12-05', 'Errol Spence Jr. vs. Danny Garcia')],
+      [
+        row('tt1', 'Ring of Fire: Usyk v Fury', 2024, 'tvSpecial'),
+        row('tt2', 'Reignited: Usyk v Fury II', 2024, 'tvSpecial'),
+        row('tt3', 'Muhammad Ali vs. Mac Foster', 1972),
+        row('tt4', 'Artur Beterbiev vs. Anthony Yarde: Final Press Conference', 2023),
+        row('tt5', 'Errol Spence Jr. vs. Mikey Garcia', 2019),
+      ],
+    );
+    assert.deepStrictEqual([...found], [[1, 'tt1'], [2, 'tt2']]);
+  });
+
+  await test('boxe: Brevemente com os combates do próximo ano, por data', async () => {
+    const find = (m) => m.catalogs.find((x) => x.id === 'fight_boxe_soon');
+    const c = find(manifest);
+    assert.ok(c, 'Brevemente do boxe ligado por defeito');
+    const { metas } = await json(catUrl(ALL, c, 'genre=Todos'));
+    // Datas da lista guardada: o teste não depende do dia em que corre.
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const want = require('../modules/wrestling/data/boxing-events.json').filter((e) => e.date >= day(0) && e.date <= day(365));
+    const iso = metas.map((m) => m.releaseInfo.split('/').reverse().join('-'));
+    assert.ok(want.length > 20 ? metas.length >= 20 : metas.length === want.length, `${metas.length} de ${want.length}`);
+    const dated = iso.filter((d) => /^\d{4}-/.test(d));
+    assert.deepStrictEqual(dated, [...dated].sort());
+    if (metas.length) {
+      const last = metas[metas.length - 1];
+      const { meta } = await json(`/${ALL}/meta/${last.type}/${encodeURIComponent(last.id)}.json`);
+      assert.ok(meta && /Boxe/.test(meta.description), 'ficha também sem ID IMDb');
+    }
+    // No ecrã inicial mantém a ordem (não roda como as outras filas).
+    const home = enc({ l: 'pt', e: { p: 'pt' }, w: { c: ['boxesoon'], h: ['boxesoon'], k: ['boxesoon'] } });
+    const row = find(await json(`/${home}/manifest.json`));
+    assert.deepStrictEqual((await json(catUrl(home, row))).metas.map((m) => m.id), metas.map((m) => m.id));
+  });
+
   await test('boxe: Top 10 de sempre, pela ordem escolhida', async () => {
     const c = manifest.catalogs.find((x) => x.id === 'fight_top_boxe');
     assert.ok(c, 'Top 10 do boxe ligado por defeito');
@@ -517,6 +557,34 @@ const catUrl = (cfg, c, extra) =>
     assert.deepStrictEqual(soon.map((c) => c.type).sort(), ['movie', 'series']);
     assert.ok(soon.every((c) => c.name === 'Brevemente' && c.extra.some((e) => e.name === 'genre')));
     assert.ok(m.catalogs.length > 0);
+  });
+
+  await test('Top 10: só filmes e séries já lançados, numerados e pela ordem do dia', async () => {
+    const { catalogMetas } = require('../lib/tmdb-catalogs');
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    // [id, estreia, saída em casa (ou null), fica no Top 10?]
+    const movies = [[1, day(-5), null, false], [2, day(-60), day(-3), true], [3, day(-50), day(2), false], [4, day(0), day(0), true], [5, day(9), null, false], [6, '2001-07-20', null, true]];
+    const shows = [[11, day(5), false], [12, day(-1), true], [13, '', false], [14, '2015-01-01', true]];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      const { pathname } = new URL(String(url));
+      const reply = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (pathname.endsWith('/trending/movie/day')) return reply({ total_pages: 1, results: movies.map(([id, d]) => ({ id: 990000 + id, title: `Filme ${id}`, release_date: d, poster_path: '/p.jpg', genre_ids: [] })) });
+      if (pathname.endsWith('/trending/tv/day')) return reply({ total_pages: 1, results: shows.map(([id, d]) => ({ id: 990000 + id, name: `Série ${id}`, first_air_date: d, poster_path: '/p.jpg', genre_ids: [] })) });
+      const id = Number((/(?:movie|tv)\/(\d+)/.exec(pathname) || [])[1]);
+      const movie = movies.find((m) => 990000 + m[0] === id);
+      const imdb_id = `tt${id}`;
+      const dates = movie ? [{ type: 3, release_date: `${movie[1]}T00:00:00.000Z` }, ...(movie[2] ? [{ type: 4, release_date: `${movie[2]}T00:00:00.000Z` }] : [])] : [];
+      return reply({ id, imdb_id, external_ids: { imdb_id }, release_dates: { results: [{ iso_3166_1: 'US', release_dates: dates }] } });
+    };
+    try {
+      const ctx = { key: 'teste-top10', language: 'pt-PT', region: 'PT' };
+      const names = async (type) => (await catalogMetas('tmdbcat-top10', type, {}, ctx)).map((m) => m.name);
+      assert.deepStrictEqual(await names('movie'), ['🥇 Filme 2', '🥈 Filme 4', '🥉 Filme 6']);
+      assert.deepStrictEqual(await names('series'), ['🥇 Série 12', '🥈 Série 14']);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   await test('TMDB em baixo: erro temporário sem cache (não uma lista vazia, que a app dava por acabada)', async () => {
