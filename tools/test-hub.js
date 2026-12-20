@@ -170,6 +170,18 @@ const catUrl = (cfg, c, extra) =>
     assert.deepStrictEqual(all.filter((id) => id.startsWith('fight_')), tokens.map((t) => `fight_${CATALOGS.find((c) => c.token === t).id}`));
   });
 
+  await test('ordem do início: filmes e séries de cada fila em separado', async () => {
+    const rows = async (r) => homeRows(await json(`/${enc({ l: 'pt', e: { p: 'pt' }, r })}/manifest.json`)).map((c) => `${c.id}:${c.type}`);
+    const top = await rows(['tmdb:top10:series', 'tmdb:popular:movie', 'tmdb:top10:movie', 'epocas:series']);
+    assert.deepStrictEqual(top.slice(0, 4), ['tmdbcat-top10:series', 'tmdbcat-popular:movie', 'tmdbcat-top10:movie', 'especial-epoca:series']);
+    // Link antigo, sem o tipo: filmes e séries juntos, nesse lugar.
+    assert.deepStrictEqual((await rows(['tmdb:popular'])).slice(0, 2), ['tmdbcat-popular:movie', 'tmdbcat-popular:series']);
+    // A ordem por defeito da página é a do addon.
+    const page = hub.allRowKeys().filter((k) => /^(tmdb|epocas):/.test(k));
+    const byDefault = (await rows([])).filter((x) => !x.startsWith('fight-')).map((x) => x.replace(/^tmdbcat-/, 'tmdb:').replace(/^especial-epoca/, 'epocas'));
+    assert.deepStrictEqual(byDefault, page);
+  });
+
   await test('nenhum nome de catálogo diz de onde vêm os dados', async () => {
     const withKey = await json(`/${enc({ l: 'pt', k: 'chave-de-teste' })}/manifest.json`);
     const names = withKey.catalogs.map((c) => c.name).join(' | ');

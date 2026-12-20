@@ -67,8 +67,9 @@ const CORS = {
 //   s  { h sagas no ecrã inicial }
 //   w  { c catálogos de wrestling, l "fight" (separador próprio) | "classic" (Filmes e Séries),
 //        h catálogos de wrestling também no ecrã inicial, d 0 = sem a fila de Destaques }
-//   r  ordem das filas do ecrã inicial: chaves de rowKey() ("epocas", "tmdb:top10", "sagas:marvel", "wrestling:ufc";
-//      "sagas" e "wrestling", dos links antigos, valem por todas as filas desse grupo)
+//   r  ordem das filas do ecrã inicial: chaves de rowKey() ("epocas:movie", "tmdb:top10:series", "sagas:marvel",
+//      "wrestling:ufc"; "epocas", "tmdb:top10", "sagas" e "wrestling", dos links antigos, valem por todas
+//      as filas desse grupo)
 //   dt ordem dos separadores do Descobrir: chaves de DISCOVER_KEYS
 //   mk módulos que existiam quando o link foi gerado (os que vierem depois ficam ligados sozinhos)
 function defaultConfig() {
@@ -298,10 +299,10 @@ async function highlightMetas(req, config) {
 }
 
 // ---- Ordem das filas do ecrã inicial ----
-// Cada fila tem uma chave: "epocas" (Especial da Época), "tmdb:<catálogo>" (Top 10, Popular…), "sagas:<saga>"
-// (cada saga marcada para o início) e "wrestling:<catálogo>" (cada catálogo de luta marcado). Os filmes e
-// as séries da mesma fila ficam juntos. Ordem por defeito: a de ROW_KEYS, onde "sagas" e "wrestling" são o
-// lugar do grupo todo (os links antigos também só guardam o grupo).
+// Cada fila tem uma chave: "epocas:<tipo>" (Especial da Época), "tmdb:<catálogo>:<tipo>" (Top 10, Popular…;
+// tipo: movie ou series), "sagas:<saga>" (cada saga marcada para o início) e "wrestling:<catálogo>" (cada
+// catálogo de luta marcado). Ordem por defeito: a de ROW_KEYS, que tem o lugar de cada grupo, com os filmes
+// antes das séries (os links antigos também só guardam o grupo).
 const ROW_KEYS = [
   'epocas',
   ...tmdbCatalogs.KINDS.filter((k) => !tmdbCatalogs.DISCOVER_ONLY.includes(k)).map((k) => `tmdb:${k}`),
@@ -309,26 +310,29 @@ const ROW_KEYS = [
   HIGHLIGHTS_KEY,
   'wrestling',
 ];
-// A mesma lista com cada saga e cada catálogo de luta em separado, para a página de configuração.
+// A mesma lista com filmes e séries, cada saga e cada catálogo de luta em separado, para a página de configuração.
 const allRowKeys = () =>
   ROW_KEYS.flatMap((key) => {
     if (key === 'sagas') return ['sagas', 'animation'].flatMap((tab) => SAGAS_LIST.filter((s) => s.tab === tab).map((s) => `sagas:${s.key}`));
     if (key === 'wrestling') return wrestlingCatalogs.CATALOGS.map((c) => `wrestling:${c.token}`);
+    if (key === 'epocas') return ['epocas:movie', 'epocas:series'];
+    if (key.startsWith('tmdb:')) return tmdbCatalogs.typesOf(key.slice(5)).map((type) => `${key}:${type}`);
     return key;
   });
-function rowKey(mod, catalogId) {
+function rowKey(mod, { id: catalogId, type }) {
   if (mod === 'highlights') return HIGHLIGHTS_KEY;
-  if (mod === 'tmdb') return `tmdb:${String(catalogId).slice(tmdbCatalogs.ID_PREFIX.length)}`;
+  if (mod === 'tmdb') return `tmdb:${String(catalogId).slice(tmdbCatalogs.ID_PREFIX.length)}:${type}`;
+  if (mod === 'epocas') return `epocas:${type}`;
   if (mod === 'sagas') return `sagas:${String(catalogId).replace(/^saga_/, '')}`;
   if (mod === 'wrestling') return `wrestling:${(wrestlingCatalogs.byId(catalogId) || {}).token || ''}`;
   return mod;
 }
 // Ordena as filas pela ordem escolhida; as que não estão na lista ficam depois, pela ordem por defeito.
 function orderRows(rows, order) {
-  const wanted = [...(Array.isArray(order) ? order : []).filter((k) => ROW_KEYS.includes(k) || /^(sagas|wrestling):/.test(k)), ...ROW_KEYS];
+  const wanted = [...(Array.isArray(order) ? order : []), ...ROW_KEYS];
   const rank = (key) => {
     const own = wanted.indexOf(key);
-    const i = own === -1 ? wanted.indexOf(key.split(':')[0]) : own;
+    const i = own === -1 ? wanted.indexOf(key.slice(0, key.lastIndexOf(':'))) : own;
     return i === -1 ? wanted.length : i;
   };
   return [...rows].sort((a, b) => rank(a.key) - rank(b.key) || a.index - b.index).map((r) => r.c);
@@ -405,7 +409,7 @@ function build(rawConfig, config, origin) {
       if (!types.includes(c.type)) types.push(c.type);
       const required = (c.extra || []).some((e) => e.isRequired);
       if (required) discoverCatalogs.push(c);
-      else homeCatalogs.push({ c, key: rowKey(mod, c.id), index: homeCatalogs.length });
+      else homeCatalogs.push({ c, key: rowKey(mod, c), index: homeCatalogs.length });
     }
   };
 
